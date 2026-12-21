@@ -159,6 +159,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         foreach(var branch in Dashboard.Branches) Branches.Add(branch);
         SelectedBranchId = Branches.Any(x => x.Id == selected) ? selected : Branches.FirstOrDefault()?.Id;
         await LoadDepartmentsCoreAsync();
+        if (!IsAdmin && Branches.Count == 0) StatusMessage = "لم يعيّن مدير النظام فرعاً لحسابك بعد.";
     }
 
     private async Task LoadDepartmentsCoreAsync()
@@ -195,14 +196,18 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             StatusMessage = "تم إنشاء الفرع.";
         });
 
-    public Task CreateDepartmentAsync(string name) => !CanWriteAcademics || _sessionAddress is null || _token is null || SelectedBranchId is not Guid branch ? Task.CompletedTask :
-        RunAsync(async () =>
+    public Task CreateDepartmentAsync(string name)
+    {
+        if (!CanWriteAcademics || _sessionAddress is null || _token is null) return Task.CompletedTask;
+        if (SelectedBranchId is not Guid branch) { StatusMessage = "حدد الفرع أولاً."; return Task.CompletedTask; }
+        return RunAsync(async () =>
         {
             var created = await ServerClient.CreateDepartmentAsync(_sessionAddress,_token,branch,name.Trim());
             SelectedDepartmentId = created.Id;
             await LoadAcademicCoreAsync();
             StatusMessage = "تم إنشاء القسم.";
         });
+    }
 
     public Task AssignUserBranchAsync(UserRow? user, Guid? branch)
     {

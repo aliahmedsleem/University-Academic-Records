@@ -45,7 +45,7 @@
       <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding CanWriteAcademics, Converter={StaticResource BoolVisibility}}">
         <StackPanel>
           <TextBlock Text="رفع قائمة الطلبة" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,10"/>
-          <TextBlock Text="اختر ملف Excel للقسم المحدد. راجع الأسماء قبل اعتماد الحفظ." Style="{StaticResource HintText}" Margin="0,0,0,12"/>
+          <TextBlock Text="اختر ملف Excel للقسم المحدد فقط. إذا احتوى الملف أقساماً مختلفة فافصلها أولاً، ثم راجع الأسماء قبل الحفظ." Style="{StaticResource HintText}" Margin="0,0,0,12"/>
           <WrapPanel>
             <Button Content="اختيار ملف ومعاينة" Click="PreviewClick" Margin="0,0,12,0"/>
             <Button Content="حفظ الطلبة الجاهزين" Click="CommitClick" IsEnabled="{Binding CanCommit}" Style="{StaticResource SecondaryButton}"/>

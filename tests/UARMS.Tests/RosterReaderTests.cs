@@ -19,7 +19,7 @@ public class RosterReaderTests
     [Fact]
     public void AnnualAttemptsAreNotAdditionalStudents()
     {
-        var file = SyntheticWorkbook.Create(("طالب تجريبي أول","د1"),("","د2"),("","ق"),("طالب تجريبي ثان","د1"));
+        var file = SyntheticWorkbook.Create(("اسم الطالب","الدور"),("طالب تجريبي أول","د1"),("","د2"),("","ق"),("طالب تجريبي ثان","د1"),("تمت مراجعة السجل",""));
         var result = RosterReader.Read(file,"synthetic.xlsx",default);
         Assert.Equal(2,result.Count);
         Assert.All(result,x=>Assert.Null(x.Code));

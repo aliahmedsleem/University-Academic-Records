@@ -52,6 +52,7 @@ public static class RosterReader
         {
             if (++sheets > 32) throw new InvalidDataException("عدد أوراق الملف كبير جداً.");
             int row = 0, nameCol = -1, codeCol = -1;
+            var sheetRows = new List<(RosterCandidate Candidate, bool Annual)>();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
@@ -71,15 +72,19 @@ public static class RosterReader
 
                 // Annual-register layout: name immediately before first-round marker.
                 int attemptCol = Array.FindIndex(cells, v => AnnualRegisterLabels.Attempt(v) == GradeAttemptKind.FirstRound);
-                int col = attemptCol > 0 && LooksLikeName(cells[attemptCol - 1]) ? attemptCol - 1 : nameCol;
+                bool annual = attemptCol > 0 && LooksLikeName(cells[attemptCol - 1]);
+                int col = annual ? attemptCol - 1 : nameCol;
                 if (col < 0 || col >= cells.Length || !LooksLikeName(cells[col])) continue;
                 if (col + 1 < cells.Length && AnnualRegisterLabels.Attempt(cells[col + 1]) is GradeAttemptKind.SecondRound or GradeAttemptKind.Decision) continue;
                 string? code = codeCol >= 0 && codeCol < cells.Length ? cells[codeCol] : null;
                 if (string.IsNullOrWhiteSpace(code)) code = null;
                 if (code?.Length > 80) throw new InvalidDataException("يوجد رقم طالب أطول من الحد المسموح.");
-                candidates.Add(new RosterCandidate(reader.Name, row, Regex.Replace(cells[col]!.Trim(), @"\s+", " "), code));
-                if (candidates.Count > MaxCandidates) throw new InvalidDataException("قسّم الملف إلى دفعات لا تتجاوز 2000 طالب.");
+                sheetRows.Add((new RosterCandidate(reader.Name, row, Regex.Replace(cells[col]!.Trim(), @"\s+", " "), code),annual));
+                if (candidates.Count + sheetRows.Count > MaxCandidates) throw new InvalidDataException("قسّم الملف إلى دفعات لا تتجاوز 2000 طالب.");
             }
+            // When annual attempts are detected, do not interpret unrelated prose in the name column as students.
+            bool annualSheet = sheetRows.Any(x => x.Annual);
+            candidates.AddRange(sheetRows.Where(x => !annualSheet || x.Annual).Select(x => x.Candidate));
         } while (reader.NextResult());
         return candidates;
     }
