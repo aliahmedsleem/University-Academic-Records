@@ -34,6 +34,7 @@ jobs:
         shell: pwsh
         run: ./packaging/smoke-install.ps1
       - name: Test self-contained HTTPS server
+        timeout-minutes: 4
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: ./packaging/smoke-server.ps1

@@ -16,9 +16,11 @@ try {
     $secure=ConvertTo-SecureString $password -AsPlainText -Force
     $pfx=Join-Path $work 'smoke-test.pfx'
     Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
-    $cer=Join-Path $work 'smoke-test.cer'
-    Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+    # Trust only the ephemeral localhost certificate for this specific curl request.
+    # Never add it to Windows Trusted Root (which can prompt interactively).
+    $pem=Join-Path $work 'smoke-test-ca.pem'
+    @('-----BEGIN CERTIFICATE-----',[Convert]::ToBase64String($cert.RawData,[Base64FormattingOptions]::InsertLineBreaks),'-----END CERTIFICATE-----') |
+        Set-Content -Path $pem -Encoding ascii
     $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
     $listener.Start()
     $port=([Net.IPEndPoint]$listener.LocalEndpoint).Port
@@ -35,8 +37,12 @@ try {
         $app.Refresh()
         if($app.HasExited){break}
         try {
-            $response=Invoke-RestMethod -Uri "https://localhost:$port/api/health" -TimeoutSec 2
-            if($response.status -eq 'ok' -and $response.application -eq 'UARMS'){$healthy=$true;break}
+            $body=& curl.exe --noproxy '*' --cacert $pem --connect-timeout 2 --max-time 4 --fail --silent "https://localhost:$port/api/health"
+            if($LASTEXITCODE -eq 0){
+                $response=$body|ConvertFrom-Json
+                if($response.status -eq 'ok' -and $response.application -eq 'UARMS'){$healthy=$true;break}
+            }
+            Start-Sleep -Seconds 1
         } catch { Start-Sleep -Seconds 1 }
     }
     if(!$healthy) {
@@ -49,7 +55,6 @@ finally{
     if($app -and !$app.HasExited){Stop-Process -Id $app.Id -Force}
     foreach($key in $keys){[Environment]::SetEnvironmentVariable($key,$old[$key],'Process')}
     if($cert){
-        Remove-Item "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
         Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
     }
     # The temp folder contains a synthetic database and a short-lived test certificate.
