@@ -56,18 +56,19 @@ internal static class ServerClient
         SendAsync<StudentSummary[]>(address, $"/api/academic/departments/{dept}/students", HttpMethod.Get, token);
     public static Task<UserProfile> AssignBranchAsync(Uri address, string token, string userId, Guid branch) =>
         SendAsync<UserProfile>(address, $"/api/admin/users/{Uri.EscapeDataString(userId)}/branch", HttpMethod.Post, token, new AssignBranchRequest(branch));
-    public static Task<RosterPreview> PreviewAsync(Uri address, string token, Guid dept, string path) =>
-        UploadAsync<RosterPreview>(address, token, $"/api/academic/departments/{dept}/students/preview", path, null);
-    public static Task<RosterImportResult> ImportAsync(Uri address, string token, Guid dept, string path, string previewToken) =>
-        UploadAsync<RosterImportResult>(address, token, $"/api/academic/departments/{dept}/students/import", path, previewToken);
+    public static Task<RosterPreview> PreviewAsync(Uri address, string token, Guid dept, string path,string? tableId=null) =>
+        UploadAsync<RosterPreview>(address, token, $"/api/academic/departments/{dept}/students/preview", path, null,tableId);
+    public static Task<RosterImportResult> ImportAsync(Uri address, string token, Guid dept, string path, string previewToken,string? tableId) =>
+        UploadAsync<RosterImportResult>(address, token, $"/api/academic/departments/{dept}/students/import", path, previewToken,tableId);
 
     private static readonly HttpClient UploadHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
     { Timeout = TimeSpan.FromSeconds(90) };
 
-    private static async Task<T> UploadAsync<T>(Uri address, string token, string route, string path, string? previewToken) where T : class
+    private static async Task<T> UploadAsync<T>(Uri address, string token, string route, string path, string? previewToken,string? tableId) where T : class
     {
         var query = "?fileName=" + Uri.EscapeDataString(Path.GetFileName(path));
         if (previewToken is not null) query += "&previewToken=" + Uri.EscapeDataString(previewToken);
+        if(tableId is not null)query+="&tableId="+Uri.EscapeDataString(tableId);
         using var stream = File.OpenRead(path);
         if (stream.Length > 16 * 1024 * 1024) throw new IOException("File too large.");
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, route + query));

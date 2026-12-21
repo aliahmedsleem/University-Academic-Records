@@ -100,6 +100,24 @@ public class AuthApiTests
             var overlap = (await overlapResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
             Assert.Equal(1,overlap.Ready);
             Assert.Equal(1,overlap.NeedsReview);
+            var multi=SyntheticWorkbook.CreateSheets(
+                new("قائمة أولى",[["القسم : علوم الحاسوب"],["اسم الطالب"],["طالب اضافي اول"]]),
+                new("قائمة ثانية",[["القسم : قسم آخر"],["اسم الطالب"],["طالب اضافي ثان"]]),
+                new("الاوائل",[["اسم الطالب"],["طالب اضافي اول"]]));
+            using var multiResponse=await client.PostAsync(previewRoute,new ByteArrayContent(multi));
+            Assert.Equal(HttpStatusCode.OK,multiResponse.StatusCode);
+            var multiPreview=(await multiResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.True(multiPreview.RequiresTableChoice);Assert.False(multiPreview.CanImport);
+            using var wrongResponse=await client.PostAsync(previewRoute+"&tableId=s2",new ByteArrayContent(multi));
+            var wrong=(await wrongResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.False(wrong.CanImport);Assert.Contains("لا يطابق",wrong.BlockedReason!);
+            using var wrongImport=await client.PostAsync($"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&tableId=s2&previewToken={wrong.Token}",new ByteArrayContent(multi));
+            Assert.Equal(HttpStatusCode.Conflict,wrongImport.StatusCode);
+            using var correctResponse=await client.PostAsync(previewRoute+"&tableId=s1",new ByteArrayContent(multi));
+            var correct=(await correctResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.True(correct.CanImport);Assert.Equal(1,correct.Ready);
+            using var forgedChoice=await client.PostAsync($"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&tableId=s2&previewToken={correct.Token}",new ByteArrayContent(multi));
+            Assert.Equal(HttpStatusCode.Conflict,forgedChoice.StatusCode);
             var scoped = (await client.GetFromJsonAsync<AcademicDashboard>("/api/academic/dashboard"))!;
             Assert.Equal(1,scoped.BranchCount); Assert.Equal(1,scoped.DepartmentCount); Assert.Equal(2,scoped.StudentCount);
             Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/academic/branches/{other.Id}/departments")).StatusCode);

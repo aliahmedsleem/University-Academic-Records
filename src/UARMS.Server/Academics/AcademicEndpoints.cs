@@ -98,7 +98,7 @@ public static class AcademicEndpoints
             .Select(s => new StudentSummary(s.Id, s.FullName, s.StudentCode)).ToListAsync(ct));
     }
 
-    private static async Task<IResult> PreviewAsync(Guid departmentId, string fileName, HttpRequest request, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> PreviewAsync(Guid departmentId, string fileName, string? tableId, HttpRequest request, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
         var scope = await GetScopeAsync(user, db, ct);
         if (!scope.Writer) return Results.Forbid();
@@ -107,14 +107,16 @@ public static class AcademicEndpoints
         try
         {
             var bytes = await ReadBodyAsync(request, ct);
-            var result = await BuildPreviewAsync(db, dept, fileName, bytes, ct);
+            var inspection=RosterReader.Inspect(bytes,fileName,ct);
+            var result = await BuildPreviewAsync(db, dept, fileName, bytes, inspection, tableId, scope.Actor, ct);
             return Results.Ok(result);
         }
+        catch (RosterValidationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
         catch (Exception ex) when (IsWorkbookError(ex))
         { return Results.BadRequest(new ApiError("تعذر قراءة ملف Excel أو تجاوز حدود المعالجة. تأكد من صيغة الملف.")); }
     }
 
-    private static async Task<IResult> ImportAsync(Guid departmentId, string fileName, string previewToken, HttpRequest request,
+    private static async Task<IResult> ImportAsync(Guid departmentId, string fileName, string previewToken, string? tableId, HttpRequest request,
         ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
         var scope = await GetScopeAsync(user, db, ct);
@@ -124,14 +126,16 @@ public static class AcademicEndpoints
         byte[] bytes;
         try { bytes = await ReadBodyAsync(request, ct); }
         catch (InvalidDataException) { return Results.BadRequest(new ApiError("حجم الملف غير مدعوم.")); }
+        RosterInspection inspection;
+        try { inspection=RosterReader.Inspect(bytes,fileName,ct); }
+        catch (RosterValidationException ex) { return Results.BadRequest(new ApiError(ex.Message)); }
+        catch (Exception ex) when (IsWorkbookError(ex)) { return Results.BadRequest(new ApiError("تعذر قراءة ملف Excel.")); }
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         // Recheck branch assignment inside the transaction before saving.
         var fresh = await GetScopeAsync(user, db, ct);
         if (!fresh.Writer || !fresh.Allows(dept.BranchId)) return Results.Forbid();
-        RosterPreview preview;
-        try { preview = await BuildPreviewAsync(db, dept, fileName, bytes, ct); }
-        catch (Exception ex) when (IsWorkbookError(ex)) { return Results.BadRequest(new ApiError("تعذر قراءة ملف Excel.")); }
-        if (!string.Equals(preview.Token, previewToken, StringComparison.Ordinal) || preview.PreviouslyImported || preview.Ready == 0)
+        var preview = await BuildPreviewAsync(db, dept, fileName, bytes, inspection, tableId, scope.Actor, ct);
+        if (!string.Equals(preview.Token, previewToken, StringComparison.Ordinal) || !preview.CanImport)
             return Results.Conflict(new ApiError("الملف مكرر أو تغيرت البيانات. أعد المعاينة قبل الحفظ."));
         foreach (var row in preview.Rows.Where(r => r.Status == "جاهز"))
         {
@@ -142,7 +146,7 @@ public static class AcademicEndpoints
                 IdentityKey = Key(row.FullName, row.StudentCode)
             });
         }
-        var batch = new RosterImport { BranchId = dept.BranchId, DepartmentId = dept.Id, FileHash = Hash(bytes),
+        var batch = new RosterImport { BranchId = dept.BranchId, DepartmentId = dept.Id, FileHash = TableHash(Hash(bytes),preview.SelectedTableId!),
             ActorId = scope.Actor, Count = preview.Ready, OccurredUtc = DateTimeOffset.UtcNow };
         db.RosterImports.Add(batch);
         Audit(db, user, "ImportRoster", batch.Id);
@@ -151,12 +155,24 @@ public static class AcademicEndpoints
         return Results.Ok(new RosterImportResult(preview.Ready, preview.NeedsReview));
     }
 
-    private static async Task<RosterPreview> BuildPreviewAsync(AppDbContext db, AcademicDepartment dept, string fileName, byte[] bytes, CancellationToken ct)
+    private static async Task<RosterPreview> BuildPreviewAsync(AppDbContext db, AcademicDepartment dept, string fileName, byte[] bytes,
+        RosterInspection inspection,string? tableId,string actor,CancellationToken ct)
     {
         string hash = Hash(bytes);
-        var imported = await db.RosterImports.AnyAsync(x => x.BranchId == dept.BranchId && x.FileHash == hash, ct);
-        var list = RosterReader.Read(bytes, fileName, ct);
-        var existing = await db.Students.AsNoTracking().Where(s => s.BranchId == dept.BranchId)
+        var available=inspection.Tables.Where(t=>t.Eligible).ToArray();
+        var selected=tableId is not null ? available.FirstOrDefault(t=>t.Id==tableId) : available.Length==1?available[0]:null;
+        string? blocked=selected is null ? (available.Length>1?"اختر جدولاً واحداً من القائمة وأعد المعاينة.":"لا يوجد جدول أسماء صالح للحفظ في الملف.") : null;
+        if (tableId is not null && selected is null) blocked="الجدول المحدد غير صالح أو غير موجود.";
+        if(selected?.Department is not null &&
+           !string.Equals(RosterReader.DepartmentKey(selected.Department),RosterReader.DepartmentKey(dept.Name),StringComparison.Ordinal))
+            blocked="القسم المكتوب داخل الجدول لا يطابق القسم المحدد. اختر القسم الصحيح وأعد المعاينة.";
+        string? tableHash=selected is null?null:TableHash(hash,selected.Id);
+        // Preserve duplicate protection for files imported before table-level tracking was introduced.
+        var imported = selected is not null && await db.RosterImports.AnyAsync(x => x.BranchId == dept.BranchId && (x.FileHash == hash || x.FileHash==tableHash), ct);
+        if(imported)blocked="هذا الجدول سبق رفعه في الفرع.";
+        var list=selected?.Candidates??Array.Empty<RosterCandidate>();
+        bool inspectExisting=list.Count>0&&blocked is null;
+        var existing = await db.Students.AsNoTracking().Where(s => s.BranchId == dept.BranchId&&inspectExisting)
             .Select(s => new { s.IdentityKey, s.NormalizedName, s.StudentCode }).ToListAsync(ct);
         var keys = existing.Select(s => s.IdentityKey).ToHashSet(StringComparer.Ordinal);
         var names = existing.Select(s => s.NormalizedName).ToHashSet(StringComparer.Ordinal);
@@ -167,20 +183,25 @@ public static class AcademicEndpoints
         var rows = list.Select(s =>
         {
             string key = Key(s.Name, s.Code), name = RosterReader.Normalize(s.Name);
-            string status = imported ? "ملف سبق رفعه" : (repeatedKeys.Contains(key) || repeatedNames.Contains(name)) ? "تكرار داخل الملف" :
+            string status = imported ? "ملف سبق رفعه" : blocked is not null?"الجدول غير معتمد":(repeatedKeys.Contains(key) || repeatedNames.Contains(name)) ? "تكرار داخل الملف" :
                 keys.Contains(key) ? "هوية موجودة" : (s.Code == null && names.Contains(name)) || uncoded.Contains(name) ? "اسم يحتاج مراجعة" : "جاهز";
             return new RosterRow(s.Sheet, s.Row, s.Name, s.Code, status);
         }).ToArray();
         var branchName = await db.UniversityBranches.Where(x => x.Id == dept.BranchId).Select(x => x.Name).SingleAsync(ct);
         int ready = rows.Count(r => r.Status == "جاهز");
-        string token = Hash(JsonSerializer.SerializeToUtf8Bytes(new { dept.Id, hash, rows }));
-        return new RosterPreview(Path.GetFileName(fileName), branchName, dept.Name, token, rows.Length, ready, rows.Length - ready, imported, rows);
+        if(blocked is null&&ready==0)blocked="لا توجد أسماء جديدة جاهزة للحفظ؛ راجع الحالات المكررة.";
+        var tables=inspection.Tables.Select(t=>new RosterTableSummary(t.Id,t.Sheet,t.Kind,t.HeaderRow,t.RepeatedHeaders,t.ScannedRows,t.Department,t.AcademicYear,t.Stage,t.StudyType,t.Cohort,
+            t.CandidateCount,t.EmptyBlocks,t.InvalidNames,t.MissingAttempts,t.Eligible,t.Status,t.GradeGroups.Select(g=>new RosterGradeGroup(g.StartColumn,g.CourseName,g.Credits,g.HasUnlabelledData)).ToArray(),t.Warnings)).ToArray();
+        string token = Hash(JsonSerializer.SerializeToUtf8Bytes(new { dept.Id, actor, hash, Table=selected?.Id, blocked, rows }));
+        return new RosterPreview(Path.GetFileName(fileName), branchName, dept.Name, token, rows.Length, ready, rows.Length - ready, imported, rows,
+            tables,selected?.Id,blocked,blocked is null&&ready>0);
     }
 
+    private static string TableHash(string fileHash,string table) => Hash(System.Text.Encoding.UTF8.GetBytes($"roster-v2:{fileHash}:{table}"));
     private static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Trim().Length is >= 2 and <= 120;
     private static string Key(string name, string? code) => code is null ? "N:" + RosterReader.Normalize(name) : "C:" + RosterReader.Normalize(code);
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
-    private static bool IsWorkbookError(Exception ex) => ex is InvalidDataException or IOException or ArgumentException or NotSupportedException
+    private static bool IsWorkbookError(Exception ex) => ex is InvalidDataException or IOException or ArgumentException or NotSupportedException or FormatException
         or ExcelDataReader.Exceptions.HeaderException or ExcelDataReader.Exceptions.InvalidPasswordException;
     private static async Task<byte[]> ReadBodyAsync(HttpRequest req, CancellationToken ct)
     {

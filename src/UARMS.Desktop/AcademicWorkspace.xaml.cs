@@ -40,6 +40,10 @@ public partial class AcademicWorkspace : UserControl
         var dialog = new OpenFileDialog { Filter = "Excel (*.xls;*.xlsx;*.xlsm)|*.xls;*.xlsx;*.xlsm", Multiselect = false };
         if (dialog.ShowDialog() == true) await vm.PreviewRosterAsync(dialog.FileName);
     }
+    private async void SelectTableClick(object sender,RoutedEventArgs e)
+    {
+        if(Model is { IsIdle:true } vm && RosterTablePicker.SelectedValue is string id) await vm.SelectRosterTableAsync(id);
+    }
     private async void CommitClick(object sender, RoutedEventArgs e)
     {
         if (Model is not { CanCommit: true, Preview: not null } vm) return;

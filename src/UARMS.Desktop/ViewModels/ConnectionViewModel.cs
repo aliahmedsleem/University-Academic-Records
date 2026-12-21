@@ -36,7 +36,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
     public Guid? SelectedDepartmentId { get => _selectedDepartmentId; set => Set(ref _selectedDepartmentId,value); }
     public RosterPreview? Preview { get => _preview; private set { if(Set(ref _preview,value)) { Notify(nameof(HasPreview)); Notify(nameof(CanCommit)); } } }
     public bool HasPreview => Preview is not null;
-    public bool CanCommit => IsIdle && Preview is { Ready: > 0, PreviouslyImported: false } && _previewPath is not null;
+    public bool CanCommit => IsIdle && Preview is { CanImport: true } && _previewPath is not null;
     public bool CanWriteAcademics => IsAdmin || _profile?.Roles.Contains(RoleNames.Registrar) == true;
     public IReadOnlyList<RoleOption> Roles { get; } = new[]
     {
@@ -222,18 +222,23 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         });
     }
 
-    public Task PreviewRosterAsync(string path)
+    public Task SelectRosterTableAsync(string? tableId)
+    {
+        if(_previewPath is null||string.IsNullOrWhiteSpace(tableId))return Task.CompletedTask;
+        return PreviewRosterAsync(_previewPath,tableId);
+    }
+
+    public Task PreviewRosterAsync(string path,string? tableId=null)
     {
         if (!CanWriteAcademics || _sessionAddress is null || _token is null || SelectedDepartmentId is not Guid dept)
         { StatusMessage = "حدد القسم قبل رفع الملف."; return Task.CompletedTask; }
         return RunAsync(async () =>
         {
             ClearPreview();
-            var result = await ServerClient.PreviewAsync(_sessionAddress,_token,dept,path);
+            var result = await ServerClient.PreviewAsync(_sessionAddress,_token,dept,path,tableId);
             _previewPath = path;
             Preview = result;
-            StatusMessage = result.Total == 0 ? "لم يتم العثور على أسماء طلبة في الملف." :
-                $"تمت المعاينة: {result.Ready} جاهز للحفظ، {result.NeedsReview} يحتاج مراجعة.";
+            StatusMessage = result.BlockedReason ?? $"تم فحص الجدول: {result.Ready} جاهز للحفظ، {result.NeedsReview} يحتاج مراجعة.";
         });
     }
 
@@ -243,7 +248,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             return Task.CompletedTask;
         return RunAsync(async () =>
         {
-            var result = await ServerClient.ImportAsync(_sessionAddress,_token,dept,_previewPath,Preview.Token);
+            var result = await ServerClient.ImportAsync(_sessionAddress,_token,dept,_previewPath,Preview.Token,Preview.SelectedTableId);
             ClearPreview();
             await LoadAcademicCoreAsync();
             StatusMessage = $"تم حفظ {result.Imported} طالب. لم تحفظ {result.Skipped} حالة تحتاج مراجعة.";
