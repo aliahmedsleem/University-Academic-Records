@@ -37,8 +37,13 @@ public sealed record AnnualGradeRow(int StartColumn,string? CourseName,string? C
     public string CourseLabel => CourseName ?? $"مجموعة غير مسماة (عمود {StartColumn})";
     public string AttemptLabel => SourceRow is null ? $"{Attempt} — غير موجود" : Attempt;
 }
+public sealed record AnnualCourseResult(int StartColumn,string? CourseName,string? Credits,string? FirstFinal,string? SecondFinal,
+    decimal? AdoptedGrade,string? AdoptedRound,string Status,string? Note)
+{
+    public string CourseLabel=>CourseName??$"مجموعة غير مسماة (عمود {StartColumn})";
+}
 public sealed record StudentAnnualRecord(Guid Id,string? AcademicYear,string? Stage,string? StudyType,string? Cohort,
-    string SourceFile,string Sheet,int StudentRow,bool IncompleteAttempts,IReadOnlyList<AnnualGradeRow> Grades)
+    string SourceFile,string Sheet,int StudentRow,bool IncompleteAttempts,IReadOnlyList<AnnualGradeRow> Grades,IReadOnlyList<AnnualCourseResult>? CourseResults=null)
 {
     public string DisplayLabel => $"{AcademicYear ?? "السنة غير مذكورة"} | {Stage ?? "المرحلة غير مذكورة"} | {StudyType ?? "الدراسة غير مذكورة"}";
 }

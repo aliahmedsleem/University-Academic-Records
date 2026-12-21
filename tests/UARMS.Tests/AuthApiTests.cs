@@ -148,6 +148,7 @@ public class AuthApiTests
             Assert.Equal("2025-2026",period.AcademicYear);
             Assert.Equal("0",period.Grades[0].AnnualEffort);
             Assert.Equal("55",period.Grades[2].FinalGrade);
+            var evaluated=Assert.Single(period.CourseResults!);Assert.Equal(50m,evaluated.AdoptedGrade);Assert.Equal("الدور الثاني",evaluated.AdoptedRound);Assert.Equal("مجتاز",evaluated.Status);
             Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsync(saveAnnual,new ByteArrayContent(annual))).StatusCode);
             var codeResults=(await client.GetFromJsonAsync<StudentSearchResult>("/api/academic/students/search?q=T-1"))!;
             Assert.Equal(coded.Id,Assert.Single(codeResults.Students).Id);

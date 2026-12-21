@@ -41,7 +41,35 @@
               <TextBlock Text="{Binding SourceFile,StringFormat='الملف المصدر: {0}'}" Style="{StaticResource HintText}" Margin="0,0,0,8"/>
               <TextBlock Text="بعض صفوف الأدوار غير موجودة في الملف." Foreground="#A14118" TextWrapping="Wrap" Margin="0,0,0,8"
                          Visibility="{Binding IncompleteAttempts,Converter={StaticResource BoolVisibility}}"/>
-              <TextBlock Text="المواد والدرجات" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,10"/>
+              <TextBlock Text="نتيجة المواد" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,10"/>
+              <TextBlock Text="الدرجة المعتمدة للعرض هي الأعلى بين النهائي في الدور الأول والثاني. حد النجاح 50. غير مجتاز لا يعني قرار تحميل أو رسوب رسمي." Style="{StaticResource HintText}" Margin="0,0,0,10"/>
+              <DataGrid x:Name="ResultsGrid" ItemsSource="{Binding CourseResults}" Height="275" CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="48">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="المادة" Binding="{Binding CourseLabel}" Width="2*" MinWidth="150" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="د1 النهائي" Binding="{Binding FirstFinal,TargetNullValue='—'}" Width="*" MinWidth="100" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="د2 النهائي" Binding="{Binding SecondFinal,TargetNullValue='—'}" Width="*" MinWidth="100" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الدرجة المعتمدة" Binding="{Binding AdoptedGrade,TargetNullValue='—'}" Width="*" MinWidth="130">
+                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TableText}"><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{StaticResource Accent}"/></Style></DataGridTextColumn.ElementStyle>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Header="الدور المعتمد" Binding="{Binding AdoptedRound,TargetNullValue='—'}" Width="*" MinWidth="120" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="*" MinWidth="124">
+                    <DataGridTextColumn.ElementStyle>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource TableText}">
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="ToolTip" Value="{Binding Note}"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Status}" Value="مجتاز"><Setter Property="Foreground" Value="#146D69"/></DataTrigger>
+                          <DataTrigger Binding="{Binding Status}" Value="غير مجتاز"><Setter Property="Foreground" Value="#A14118"/></DataTrigger>
+                          <DataTrigger Binding="{Binding Status}" Value="تحتاج مراجعة"><Setter Property="Foreground" Value="#A14118"/></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </DataGridTextColumn.ElementStyle>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Header="ملاحظات" Binding="{Binding Note}" Width="1.4*" MinWidth="145" ElementStyle="{StaticResource TableText}"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <Expander Header="تفاصيل الدرجات الأصلية والسعي والقرار" Margin="0,14,0,0">
+                <StackPanel Margin="0,10,0,0">
               <DataGrid x:Name="GradesGrid" ItemsSource="{Binding Grades}" Height="340" CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="44">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="المادة" Binding="{Binding CourseLabel}" Width="2*" MinWidth="160" ElementStyle="{StaticResource TableText}"/>
@@ -52,7 +80,9 @@
                   <DataGridTextColumn Header="الدرجة النهائية" Binding="{Binding FinalGrade,TargetNullValue='—'}" Width="*" MinWidth="130" ElementStyle="{StaticResource TableText}"/>
                 </DataGrid.Columns>
               </DataGrid>
-              <TextBlock Text="— تعني قيمة غير متاحة. الدرجات معروضة كما قرئت من Excel، دون احتساب أو مصادقة رسمية." Style="{StaticResource HintText}" Margin="0,12,0,0"/>
+              <TextBlock Text="— تعني قيمة غير متاحة. لا يتم تغيير قيم Excel أو إدخال القرار في مقارنة الدورين." Style="{StaticResource HintText}" Margin="0,12,0,0"/>
+                </StackPanel>
+              </Expander>
             </StackPanel>
           </StackPanel>
         </Border>

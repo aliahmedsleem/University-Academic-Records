@@ -133,8 +133,11 @@ public static class AcademicEndpoints
         if(student is null)return Results.NotFound();
         var records=await db.AnnualStudentRecords.AsNoTracking().Where(x=>x.StudentId==studentId).ToListAsync(ct);
         var details=records.OrderByDescending(x=>x.AcademicYear).ThenByDescending(x=>x.OccurredUtc).Select(x=>
-            new StudentAnnualRecord(x.Id,x.AcademicYear,x.Stage,x.StudyType,x.Cohort,x.SourceFile,x.Sheet,x.StudentRow,x.IncompleteAttempts,
-                JsonSerializer.Deserialize<AnnualGradeRow[]>(x.GradesJson) ?? throw new InvalidDataException("Annual record payload missing."))).ToArray();
+        {
+            var grades=JsonSerializer.Deserialize<AnnualGradeRow[]>(x.GradesJson) ?? throw new InvalidDataException("Annual record payload missing.");
+            return new StudentAnnualRecord(x.Id,x.AcademicYear,x.Stage,x.StudyType,x.Cohort,x.SourceFile,x.Sheet,x.StudentRow,x.IncompleteAttempts,
+                grades,AnnualCourseEvaluation.Evaluate(grades));
+        }).ToArray();
         return Results.Ok(new StudentAnnualDetail(student,details));
     }
 

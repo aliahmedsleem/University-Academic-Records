@@ -20,7 +20,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
     private UserProfile? _profile;
     private bool _isBusy;
     private string _statusMessage = "";
-    private string _serverAddress = "https://localhost:7243";
+    private string _serverAddress = DesktopSettings.LoadAddress();
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<UserRow> Users { get; } = new();
@@ -75,6 +75,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         await RunAsync(async () =>
         {
             var health = await ServerClient.CheckAsync(address);
+            if(health.Status=="ok"&&health.Application=="UARMS")DesktopSettings.SaveAddress(address);
             StatusMessage = health.Status == "ok" && health.Application == "UARMS"
                 ? "تم الاتصال بالخادم بنجاح." : "استجابة غير متوقعة من الخادم.";
         });
@@ -100,6 +101,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
                 throw new JsonException("Invalid authentication response.");
 
             var profile = await ServerClient.MeAsync(address, token.AccessToken);
+            DesktopSettings.SaveAddress(address);
             _sessionAddress = address;
             _token = token.AccessToken;
             _profile = profile;

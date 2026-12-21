@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -18,3 +19,51 @@ jobs:
       - run: dotnet build UARMS.slnx --no-restore --configuration Release
       - run: dotnet test tests/UARMS.Tests/UARMS.Tests.csproj --no-build --configuration Release
       - run: dotnet test tests/UARMS.Desktop.Tests/UARMS.Desktop.Tests.csproj --no-build --configuration Release
+      - name: Build self-contained Windows packages
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          ./packaging/build.ps1 -InnoCompiler $compiler
+      - name: Test installer and app startup
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: ./packaging/smoke-install.ps1
+      - name: Test self-contained HTTPS server
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: ./packaging/smoke-server.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: UARMS-Windows-x64
+          path: packaging/out/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release-preview:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UARMS-Windows-x64
+          path: release
+      - name: Publish tested preview assets once per version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.3.0-preview.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; this run's packages remain available as an artifact."
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "UARMS 0.3.0 Windows pilot" --notes "Self-contained client installer and server bundle for Windows x64. Client connects to a configured HTTPS server. Academic grade comparison uses the higher valid first/second round final (pass >=50); no official carryover decision. Unsigned pilot packages." release/*
+          fi

@@ -38,3 +38,6 @@ appsettings.Production.json
 *.db-wal
 *.sqlite-shm
 *.sqlite-wal
+
+# Windows packaging output
+packaging/out/
