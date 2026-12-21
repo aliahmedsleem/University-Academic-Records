@@ -54,7 +54,7 @@ public class RosterReaderTests
                 merges.Add($"C{r}:C{r+2}");
             }
         }
-        var ranking=new List<string?[]>{["المعدل","الاسم","ت",null,"التسلسل","الاسم","الدرجات"]};
+        var ranking=new List<string?[]>{new string?[]{"المعدل","الاسم","ت",null,"التسلسل","الاسم","الدرجات"}};
         ranking.AddRange(names.Select(n=>new string?[]{"60",n,"1",null,"1",n,"60"}));
         byte[] file=SyntheticWorkbook.CreateSheets(new("سجل الدرجات",rows,merges),new("الاوائل",ranking),new("ورقة3",[]));
         var inspection=RosterReader.Inspect(file,"synthetic.xlsx",default);
