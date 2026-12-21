@@ -79,6 +79,8 @@
                        Style="{StaticResource NavButton}" Margin="0,0,8,0"/>
           <RadioButton x:Name="AcademicNav" GroupName="WorkNavigation" Content="الفروع والأقسام والطلبة"
                        Style="{StaticResource NavButton}" Margin="0,0,8,0"/>
+          <RadioButton x:Name="AnnualNav" GroupName="WorkNavigation" Content="السجل السنوي"
+                       Style="{StaticResource NavButton}" Margin="0,0,8,0"/>
           <RadioButton x:Name="AdminNav" GroupName="WorkNavigation" Content="إدارة المستخدمين"
                        Style="{StaticResource NavButton}" Visibility="{Binding IsAdmin, Converter={StaticResource BoolVisibility}}"
                        Margin="0,0,8,0"/>
@@ -129,6 +131,8 @@
         </ScrollViewer>
 
         <local:AcademicWorkspace Visibility="{Binding IsChecked, ElementName=AcademicNav, Converter={StaticResource BoolVisibility}}"/>
+
+        <local:AnnualWorkspace x:Name="AnnualPage" Visibility="{Binding IsChecked, ElementName=AnnualNav, Converter={StaticResource BoolVisibility}}"/>
 
         <!-- The management screen is additionally gated by the current role. -->
         <Grid Visibility="{Binding IsAdmin, Converter={StaticResource BoolVisibility}}">

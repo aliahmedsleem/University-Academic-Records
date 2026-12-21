@@ -42,6 +42,9 @@ public sealed class LayoutTests
                     AssertDisjoint(window, root, "HeaderTitle", "LogoutButton");
                     Assert.Equal(width < 800 ? 1 : 3, Element<UniformGrid>(window, "AccountCards").Columns);
 
+                    Element<RadioButton>(window,"AnnualNav").IsChecked=true;
+                    Layout(root,width,height);
+                    AssertBelow(window,root,"NavigationBar","AnnualPage");
                     Element<RadioButton>(window, "AdminNav").IsChecked = true;
                     Element<ToggleButton>(window, "UserFormToggle").IsChecked = true;
                     Layout(root, width, height);
@@ -54,6 +57,17 @@ public sealed class LayoutTests
                     Assert.Equal(width < 800 ? 1 : 2, Element<UniformGrid>(window, "FormFields").Columns);
                 }
 
+                var student=new StudentSearchRow(Guid.NewGuid(),"طالب تجريبي","T-1","فرع","قسم",1);
+                var record=new StudentAnnualRecord(Guid.NewGuid(),"2025-2026","الأولى","الصباحية",null,"synthetic.xlsx","سجل",7,false,
+                    [new AnnualGradeRow(4,"رياضيات","3","الدور الأول",7,"0","50","50")]);
+                var detail=new AnnualRecordWindow(new StudentAnnualDetail(student,[record]));
+                var picker=Assert.IsType<ComboBox>(detail.FindName("RecordPicker"));
+                Assert.Equal(0,picker.SelectedIndex);
+                Assert.Equal(record,picker.SelectedItem);
+                detail.Close();
+                var empty=new AnnualRecordWindow(new StudentAnnualDetail(student,[]));
+                Assert.Equal(Visibility.Visible,Assert.IsType<Border>(empty.FindName("EmptyCard")).Visibility);
+                empty.Close();
                 window.Close();
                 app.Shutdown();
             }
@@ -109,6 +123,9 @@ public sealed class LayoutTests
         public bool IsAdmin => signedIn;
         public bool CanWriteAcademics => signedIn;
         public bool HasPreview => false;
+        public string AnnualQuery {get;set;}="";
+        public string AnnualSearchMessage=>"اختبار البحث";
+        public ObservableCollection<StudentSearchRow> AnnualSearchResults {get;}=new();
         public bool CanCommit => false;
         public RosterPreview? Preview => null;
         public AcademicDashboard Dashboard => new(1,1,1,Branches);

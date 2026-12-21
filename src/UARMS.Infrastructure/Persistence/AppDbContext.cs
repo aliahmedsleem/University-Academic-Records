@@ -27,6 +27,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<BranchAssignment> BranchAssignments => Set<BranchAssignment>();
     public DbSet<AcademicStudent> Students => Set<AcademicStudent>();
     public DbSet<RosterImport> RosterImports => Set<RosterImport>();
+    public DbSet<AnnualStudentRecord> AnnualStudentRecords => Set<AnnualStudentRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -66,6 +67,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(x => new { x.BranchId, x.NormalizedName });
             e.HasOne<AcademicDepartment>().WithMany().HasForeignKey(x => new { x.BranchId, x.DepartmentId })
                 .HasPrincipalKey(x => new { x.BranchId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<AnnualStudentRecord>(e =>
+        {
+            e.Property(x=>x.ContextHash).HasMaxLength(64);
+            e.Property(x=>x.SourceHash).HasMaxLength(64);
+            e.Property(x=>x.AcademicYear).HasMaxLength(40);
+            e.Property(x=>x.Stage).HasMaxLength(40);
+            e.Property(x=>x.StudyType).HasMaxLength(40);
+            e.Property(x=>x.Cohort).HasMaxLength(40);
+            e.Property(x=>x.SourceFile).HasMaxLength(255);
+            e.Property(x=>x.Sheet).HasMaxLength(128);
+            e.Property(x=>x.ActorId).HasMaxLength(450);
+            e.HasIndex(x=>new {x.StudentId,x.ContextHash}).IsUnique();
+            e.HasIndex(x=>new {x.StudentId,x.SourceHash}).IsUnique();
+            e.HasOne<AcademicStudent>().WithMany().HasForeignKey(x=>x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<RosterImport>(e =>
         {

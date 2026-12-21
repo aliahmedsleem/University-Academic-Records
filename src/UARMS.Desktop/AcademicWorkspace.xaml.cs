@@ -48,8 +48,8 @@ public partial class AcademicWorkspace : UserControl
     {
         if (Model is not { CanCommit: true, Preview: not null } vm) return;
         var p = vm.Preview;
-        var answer = MessageBox.Show($"حفظ {p.Ready} طالب في {p.BranchName} / {p.DepartmentName}؟\nلن تحفظ {p.NeedsReview} حالة تحتاج مراجعة.",
-            "اعتماد قائمة الطلبة", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No,
+        var answer = MessageBox.Show($"حفظ {p.Ready} طالب جديد و{p.AnnualReady} سجل سنوي في {p.BranchName} / {p.DepartmentName}؟\nراجع مطابقة الأسماء والأرقام قبل التأكيد. لن تستبدل السجلات الموجودة.\nلن تحفظ {p.NeedsReview} حالة مستبعدة.",
+            "حفظ الطلبة والسجلات السنوية", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No,
             MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading);
         if (answer == MessageBoxResult.Yes) await vm.CommitRosterAsync();
     }

@@ -10,6 +10,14 @@ internal static class SyntheticWorkbook
     public static byte[] Create(params (string Name,string Code)[] rows) =>
         CreateSheets(new Sheet("قائمة",rows.Select(r=>new string?[]{r.Name,r.Code}).ToArray()));
 
+    public static byte[] Annual(string year="2025-2026",string firstFinal="45") =>
+        CreateSheets(new Sheet("سجل الدرجات",[
+            [$"سجل الدرجات للعام الدراسي {year}"],["القسم : علوم الحاسوب"],["المرحلة : الأولى","الدراسة : الصباحية"],
+            ["اسم الطالب","الرقم الجامعي","عدد الساعات","3"],[null,null,"المواضيع","رياضيات"],
+            [null,null,"المحاولة","السعي السنوي","الامتحان النهائي","الدرجة النهائية"],
+            ["طالب تجريبي أول","T-1","د1","0","45",firstFinal],[null,null,"د2",null,"50","50"],[null,null,"ق",null,null,"55"],
+            ["طالب تجريبي ثان",null,"د1","25","40","65"],[null,null,"ق",null,null,"65"]
+        ],["A7:A9","A10:A11"]));
     public static byte[] CreateSheets(params Sheet[] sheets)
     {
         using var output = new MemoryStream();

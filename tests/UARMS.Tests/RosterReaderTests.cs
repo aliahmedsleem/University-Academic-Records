@@ -58,7 +58,7 @@ public class RosterReaderTests
         ranking.AddRange(names.Select(n=>new string?[]{"60",n,"1",null,"1",n,"60"}));
         byte[] file=SyntheticWorkbook.CreateSheets(new("سجل الدرجات",rows,merges),new("الاوائل",ranking),new("ورقة3",[]));
         var inspection=RosterReader.Inspect(file,"synthetic.xlsx",default);
-        var selected=Assert.Single(inspection.Tables.Where(x=>x.Eligible));
+        var selected=Assert.Single(inspection.Tables,x=>x.Eligible);
         Assert.Equal(5,selected.CandidateCount);
         Assert.Equal(595,selected.EmptyBlocks);Assert.Equal(39,selected.RepeatedHeaders);
         Assert.Equal(12,selected.GradeGroups.Count);
@@ -79,6 +79,34 @@ public class RosterReaderTests
         Assert.Equal(2,result.Tables.Count(t=>t.Eligible));
         Assert.False(result.Tables.Single(t=>t.Sheet=="مختلط").Eligible);
         Assert.Empty(RosterReader.Read(sheets,"synthetic.xlsx",default));
+    }
+
+    [Fact]
+    public void GradesStayWithTheirStudentAndPreserveZeroAndMissingAttempt()
+    {
+        var table=Assert.Single(RosterReader.Inspect(SyntheticWorkbook.Annual(),"synthetic.xlsx",default).Tables);
+        Assert.Equal(2,table.Registers.Count);
+        var first=Assert.Single(table.Registers[0].Courses);
+        Assert.Equal("رياضيات",first.Name);Assert.Equal("3",first.Credits);
+        Assert.Equal("0",first.Attempts[0].AnnualEffort);
+        Assert.Equal("45",first.Attempts[0].FinalGrade);
+        Assert.Equal("50",first.Attempts[1].FinalGrade);
+        Assert.Equal("55",first.Attempts[2].FinalGrade);
+        var second=Assert.Single(table.Registers[1].Courses);
+        Assert.True(table.Registers[1].IncompleteAttempts);
+        Assert.Null(second.Attempts[1].SourceRow);Assert.Null(second.Attempts[1].FinalGrade);
+        Assert.Equal("65",second.Attempts[2].FinalGrade);
+    }
+
+    [Fact]
+    public void ConflictingAttemptNameIsNotAttachedToFirstStudent()
+    {
+        var file=SyntheticWorkbook.CreateSheets(new SyntheticWorkbook.Sheet("سجل",[
+            ["اسم الطالب","عدد الساعات","2"],[null,"المواضيع","مادة"],[null,"المحاولة","السعي","الامتحان","الدرجة النهائية"],
+            ["طالب تجريبي اول","د1","10","40","50"],["طالب مختلف ثان","د2","20","40","60"],[null,"ق",null,null,"70"]
+        ]));
+        var table=Assert.Single(RosterReader.Inspect(file,"synthetic.xlsx",default).Tables);
+        Assert.Empty(table.Registers);
     }
 
     [Fact]

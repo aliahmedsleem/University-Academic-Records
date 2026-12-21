@@ -54,6 +54,10 @@ internal static class ServerClient
         SendAsync<DepartmentSummary>(address, $"/api/academic/branches/{branch}/departments", HttpMethod.Post, token, new CreateDepartmentRequest(name));
     public static Task<StudentSummary[]> StudentsAsync(Uri address, string token, Guid dept) =>
         SendAsync<StudentSummary[]>(address, $"/api/academic/departments/{dept}/students", HttpMethod.Get, token);
+    public static Task<StudentSearchResult> SearchStudentsAsync(Uri address,string token,string query) =>
+        SendAsync<StudentSearchResult>(address,"/api/academic/students/search?q="+Uri.EscapeDataString(query),HttpMethod.Get,token);
+    public static Task<StudentAnnualDetail> AnnualRecordsAsync(Uri address,string token,Guid studentId) =>
+        SendAsync<StudentAnnualDetail>(address,$"/api/academic/students/{studentId}/annual-records",HttpMethod.Get,token);
     public static Task<UserProfile> AssignBranchAsync(Uri address, string token, string userId, Guid branch) =>
         SendAsync<UserProfile>(address, $"/api/admin/users/{Uri.EscapeDataString(userId)}/branch", HttpMethod.Post, token, new AssignBranchRequest(branch));
     public static Task<RosterPreview> PreviewAsync(Uri address, string token, Guid dept, string path,string? tableId=null) =>

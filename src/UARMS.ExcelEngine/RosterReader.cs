@@ -8,13 +8,16 @@ using UARMS.Domain.Academic;
 namespace UARMS.ExcelEngine;
 
 public sealed record RosterCandidate(string Sheet, int Row, string Name, string? Code);
+public sealed record ExtractedAttempt(GradeAttemptKind Kind, int? SourceRow, string? AnnualEffort, string? FinalExam, string? FinalGrade);
+public sealed record ExtractedCourse(int StartColumn, string? Name, string? Credits, IReadOnlyList<ExtractedAttempt> Attempts);
+public sealed record ExtractedAnnualRegister(int StudentRow, IReadOnlyList<ExtractedCourse> Courses, bool IncompleteAttempts);
 
 public sealed record GradeGroupCheck(int StartColumn, string? CourseName, string? Credits, bool HasUnlabelledData);
 public sealed record RosterTable(string Id, string Sheet, string Kind, int HeaderRow, int RepeatedHeaders, int ScannedRows,
     string? Department, string? AcademicYear, string? Stage, string? StudyType, string? Cohort,
     int CandidateCount, int EmptyBlocks, int InvalidNames, int MissingAttempts, bool Eligible,
     string Status, IReadOnlyList<GradeGroupCheck> GradeGroups, IReadOnlyList<string> Warnings,
-    IReadOnlyList<RosterCandidate> Candidates);
+    IReadOnlyList<RosterCandidate> Candidates, IReadOnlyList<ExtractedAnnualRegister> Registers);
 public sealed record RosterInspection(IReadOnlyList<RosterTable> Tables);
 public sealed class RosterValidationException(string message) : Exception(message);
 
@@ -116,6 +119,11 @@ public static class RosterReader
         private readonly List<RosterCandidate> _annual=[];
         private readonly List<RosterCandidate> _plain=[];
         private readonly List<GradeGroupCheck> _groups=[];
+        private readonly List<ExtractedAnnualRegister> _registers=[];
+        private readonly Dictionary<GradeAttemptKind,(int Row,string?[] Cells)> _attemptRows=[];
+        private int? _activeStudentRow;
+        private string? _activeStudentName;
+        private bool _ambiguousAttempts;
         private readonly HashSet<int> _unnamedData=[];
         private readonly HashSet<string> _departments=new(StringComparer.Ordinal);
         private readonly HashSet<string> _years=new(StringComparer.Ordinal);
@@ -179,13 +187,14 @@ public static class RosterReader
                     }
                 if(currentGroups.Count>0)
                 {
+                    CloseAttempt();
                     _annualLayout=true;
-                    string signature=string.Join("|",currentGroups.Select(g=>$"{g.StartColumn}:{Label(g.CourseName??"")}"));
+                    string signature=string.Join("|",currentGroups.Select(g=>$"{g.StartColumn}:{Label(g.CourseName??"")}:{Label(g.Credits??"")}"));
                     if(_groupSignature is not null&&_groupSignature!=signature)_changedLayout=true;
                     if(_groupSignature is null){_groupSignature=signature;_groups.AddRange(currentGroups);}
                     return;
                 }
-                if(nameColumns.Length>0||attemptHeader>=0)return;
+                if(nameColumns.Length>0||attemptHeader>=0){CloseAttempt();return;}
 
                 int candidateAttempt=_attemptCol>=0?_attemptCol:_nameCol>=0&&_nameCol+1!=_codeCol?_nameCol+1:-1;
                 var attempt=AnnualRegisterLabels.Attempt(Get(cells,candidateAttempt));
@@ -205,8 +214,14 @@ public static class RosterReader
                         string? name=Get(cells,_nameCol);
                         if(LooksLikeName(name))
                         {
-                            _active=true;
+                            int before=_annualCount;
                             AddCandidate(_annual,ref _annualCount,name!,Get(cells,_codeCol));
+                            _active=_annualCount>before;
+                            if(_active && _annualCount<=MaxCandidates && !_auxiliary)
+                            {
+                                _activeStudentRow=_row; _activeStudentName=Normalize(name!);
+                                _attemptRows[GradeAttemptKind.FirstRound]=(_row,cells);
+                            }
                         }
                         else if(!HasData(name))
                         {
@@ -217,8 +232,15 @@ public static class RosterReader
                     }
                     else if(_active)
                     {
+                        // Only contiguous attempt rows may be attached to the first-round student.
+                        var name=Get(cells,_nameCol);
+                        if(!string.IsNullOrWhiteSpace(name) && Normalize(name)!=_activeStudentName)
+                            _ambiguousAttempts=true;
+                        if(_activeStudentRow is int first && (_row-first>2 || _attemptRows.ContainsKey(attempt.Value) ||
+                            (attempt==GradeAttemptKind.SecondRound && _decision))) _ambiguousAttempts=true;
                         if(attempt==GradeAttemptKind.SecondRound)_second=true;
                         if(attempt==GradeAttemptKind.Decision)_decision=true;
+                        if(_activeStudentRow is not null && !_ambiguousAttempts) _attemptRows[attempt.Value]=(_row,cells);
                     }
                     if(_active)
                         foreach(var g in _groups.Where(g=>g.CourseName is null))
@@ -226,6 +248,7 @@ public static class RosterReader
                     return;
                 }
 
+                if(_active) CloseAttempt();
                 if(!_annualLayout&&_nameCol>=0)
                 {
                     if(LooksLikeName(Get(cells,_nameCol))) AddCandidate(_plain,ref _plainCount,Get(cells,_nameCol)!,Get(cells,_codeCol));
@@ -244,10 +267,36 @@ public static class RosterReader
             if(list.Count<MaxCandidates&&!_auxiliary)
                 list.Add(new RosterCandidate(sheet,_row,Regex.Replace(name.Trim(),@"\s+"," "),string.IsNullOrWhiteSpace(code)?null:code.Trim()));
         }
+        private int _unsafeAttempts;
+        private static string? GradeText(string? value)
+        {
+            if(string.IsNullOrWhiteSpace(value)) return null;
+            if(value.Length>120) throw new RosterValidationException("توجد خلية درجات أطول من 120 حرفاً؛ تحقق من تخطيط السجل.");
+            return value;
+        }
         private void CloseAttempt()
         {
             if(_active&&(!_second||!_decision))_missingAttempts++;
-            _active=false;_second=false;_decision=false;
+            if(_ambiguousAttempts) _unsafeAttempts++;
+            if(_activeStudentRow is int studentRow && !_ambiguousAttempts && _groups.Count>0)
+            {
+                GradeAttemptKind[] kinds=[GradeAttemptKind.FirstRound,GradeAttemptKind.SecondRound,GradeAttemptKind.Decision];
+                var courses=new List<ExtractedCourse>();
+                foreach(var g in _groups)
+                {
+                    var attempts=kinds.Select(kind=>
+                    {
+                        if(!_attemptRows.TryGetValue(kind,out var source))return new ExtractedAttempt(kind,null,null,null,null);
+                        int c=g.StartColumn-1;
+                        return new ExtractedAttempt(kind,source.Row,GradeText(Get(source.Cells,c)),GradeText(Get(source.Cells,c+1)),GradeText(Get(source.Cells,c+2)));
+                    }).ToArray();
+                    if(g.CourseName is not null || attempts.Any(a=>a.AnnualEffort is not null||a.FinalExam is not null||a.FinalGrade is not null))
+                        courses.Add(new ExtractedCourse(g.StartColumn,g.CourseName,GradeText(g.Credits),attempts));
+                }
+                if(courses.Count>0)_registers.Add(new ExtractedAnnualRegister(studentRow,courses,!_second||!_decision));
+            }
+            _active=false;_second=false;_decision=false;_ambiguousAttempts=false;
+            _activeStudentRow=null;_activeStudentName=null;_attemptRows.Clear();
         }
         private static string? Single(HashSet<string> set)=>set.Count==1?set.Single():null;
         public RosterTable Finish()
@@ -261,6 +310,7 @@ public static class RosterReader
             if(_emptyBlocks>0)warnings.Add($"تم تجاهل {_emptyBlocks} كتلة دور أول بلا اسم.");
             if(_invalidNames>0)warnings.Add($"تم استبعاد {_invalidNames} صفاً باسم أو رقم غير صالح.");
             if(_missingAttempts>0)warnings.Add($"{_missingAttempts} طالب لديهم صفوف محاولات ناقصة؛ لا تُعتمد الدرجات.");
+            if(_unsafeAttempts>0)warnings.Add($"{_unsafeAttempts} كتلة محاولات متعارضة؛ لم تُستخرج سجلاتها السنوية.");
             if(_orphanGrades>0)warnings.Add($"{_orphanGrades} كتلة تحتوي درجات بلا اسم؛ لم تُحتسب كطلبة.");
             if(annual&&_groups.Count==0)warnings.Add("لم تُحدد ثلاثية السعي والامتحان والنهائي في هذا القالب؛ المعاينة للأسماء فقط.");
             if(_unnamedData.Count>0)warnings.Add($"{_unnamedData.Count} مجموعة درجات فيها بيانات بلا عنوان مادة.");
@@ -270,7 +320,7 @@ public static class RosterReader
             var status=_auxiliary?"مستبعدة — لا تدخل في عدد الطلبة":mixed?"تحتاج فصل الجداول":count==0?(annual||_headerRow>0?"قالب بلا طلبة":"لا يوجد جدول معروف"):count>MaxCandidates?"تجاوز الحد":"صالح لمعاينة الأسماء";
             var groups=_groups.Select(g=>g with {HasUnlabelledData=_unnamedData.Contains(g.StartColumn)}).ToArray();
             return new RosterTable(id,sheet,kind,_headerRow,Math.Max(0,_headers-1),_row,Single(_departments),Single(_years),Single(_stages),Single(_study),Single(_cohorts),
-                count,_emptyBlocks,_invalidNames,_missingAttempts,eligible,status,groups,warnings,eligible?(annual?_annual:_plain):Array.Empty<RosterCandidate>());
+                count,_emptyBlocks,_invalidNames,_missingAttempts,eligible,status,groups,warnings,eligible?(annual?_annual:_plain):Array.Empty<RosterCandidate>(),eligible?_registers:Array.Empty<ExtractedAnnualRegister>());
         }
     }
 }

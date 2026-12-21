@@ -32,5 +32,6 @@ public class DevelopmentUpgradeTests
         db.UniversityBranches.Add(branch);
         await db.SaveChangesAsync();
         Assert.Equal(1,await db.UniversityBranches.CountAsync());
+        Assert.Empty(await db.AnnualStudentRecords.ToListAsync());
     }
 }

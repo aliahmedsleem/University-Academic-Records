@@ -1,0 +1,65 @@
+<Window x:Class="UARMS.Desktop.AnnualRecordWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="السجل السنوي للطالب" Width="1040" Height="760" MinWidth="540" MinHeight="420"
+        WindowStartupLocation="CenterOwner" FlowDirection="RightToLeft" xml:lang="ar-IQ"
+        FontFamily="Segoe UI, Tahoma" FontSize="15" Background="#F1F5F8" Foreground="{StaticResource Ink}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Background="{StaticResource Shell}" Padding="24,18">
+      <StackPanel>
+        <TextBlock Text="السجل السنوي للطالب" Foreground="White" FontSize="15" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Student.FullName}" Foreground="White" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0"/>
+      </StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="20">
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+          <WrapPanel>
+            <TextBlock Text="{Binding Student.StudentCode,StringFormat='الرقم الجامعي: {0}',TargetNullValue='الرقم الجامعي: غير متوفر'}" TextWrapping="Wrap" Margin="0,0,24,6"/>
+            <TextBlock Text="{Binding Student.BranchName,StringFormat='الفرع: {0}'}" TextWrapping="Wrap" Margin="0,0,24,6"/>
+            <TextBlock Text="{Binding Student.DepartmentName,StringFormat='القسم: {0}'}" TextWrapping="Wrap" Margin="0,0,24,6"/>
+          </WrapPanel>
+        </Border>
+        <Border x:Name="EmptyCard" Style="{StaticResource Card}" Visibility="Collapsed">
+          <StackPanel>
+            <TextBlock Text="لا يوجد سجل سنوي محفوظ لهذا الطالب" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="ارفع ملف السجل السنوي من صفحة الفروع والأقسام والطلبة ثم أكد حفظ السجلات الجاهزة." Style="{StaticResource HintText}" Margin="0,12,0,0"/>
+          </StackPanel>
+        </Border>
+        <Border x:Name="RecordsCard" Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="السنة والمرحلة" Style="{StaticResource LabelStyle}"/>
+            <ComboBox x:Name="RecordPicker" ItemsSource="{Binding Records}" DisplayMemberPath="DisplayLabel" SelectedIndex="0" AutomationProperties.Name="اختيار السجل السنوي"/>
+            <StackPanel DataContext="{Binding SelectedItem,ElementName=RecordPicker}" Margin="0,14,0,0">
+              <WrapPanel>
+                <TextBlock Text="{Binding Cohort,StringFormat='الدفعة: {0}',TargetNullValue='الدفعة: غير مذكورة'}" Style="{StaticResource HintText}" Margin="0,0,20,6"/>
+                <TextBlock Text="{Binding Sheet,StringFormat='ورقة Excel: {0}'}" Style="{StaticResource HintText}" Margin="0,0,20,6"/>
+                <TextBlock Text="{Binding StudentRow,StringFormat='صف الطالب: {0}'}" Style="{StaticResource HintText}" Margin="0,0,20,6"/>
+              </WrapPanel>
+              <TextBlock Text="{Binding SourceFile,StringFormat='الملف المصدر: {0}'}" Style="{StaticResource HintText}" Margin="0,0,0,8"/>
+              <TextBlock Text="بعض صفوف الأدوار غير موجودة في الملف." Foreground="#A14118" TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding IncompleteAttempts,Converter={StaticResource BoolVisibility}}"/>
+              <TextBlock Text="المواد والدرجات" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,10"/>
+              <DataGrid x:Name="GradesGrid" ItemsSource="{Binding Grades}" Height="340" CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="44">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="المادة" Binding="{Binding CourseLabel}" Width="2*" MinWidth="160" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الوحدات" Binding="{Binding Credits,TargetNullValue='—'}" Width="78" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الدور" Binding="{Binding AttemptLabel}" Width="1.5*" MinWidth="132" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="السعي السنوي" Binding="{Binding AnnualEffort,TargetNullValue='—'}" Width="*" MinWidth="108" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الامتحان النهائي" Binding="{Binding FinalExam,TargetNullValue='—'}" Width="*" MinWidth="130" ElementStyle="{StaticResource TableText}"/>
+                  <DataGridTextColumn Header="الدرجة النهائية" Binding="{Binding FinalGrade,TargetNullValue='—'}" Width="*" MinWidth="130" ElementStyle="{StaticResource TableText}"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <TextBlock Text="— تعني قيمة غير متاحة. الدرجات معروضة كما قرئت من Excel، دون احتساب أو مصادقة رسمية." Style="{StaticResource HintText}" Margin="0,12,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="20,12">
+      <Button Content="إغلاق" HorizontalAlignment="Left" IsCancel="True" Click="CloseClick" Style="{StaticResource SecondaryButton}"/>
+    </Border>
+  </Grid>
+</Window>

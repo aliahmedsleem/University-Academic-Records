@@ -27,6 +27,10 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
     public ObservableCollection<BranchSummary> Branches { get; } = new();
     public ObservableCollection<DepartmentSummary> Departments { get; } = new();
     public ObservableCollection<StudentSummary> Students { get; } = new();
+    public ObservableCollection<StudentSearchRow> AnnualSearchResults { get; } = new();
+    private string _annualQuery="", _annualSearchMessage="أدخل اسم الطالب أو رقمه الجامعي.";
+    public string AnnualQuery { get=>_annualQuery; set { if(Set(ref _annualQuery,value)) {AnnualSearchResults.Clear();AnnualSearchMessage="اضغط بحث لعرض النتائج.";}} }
+    public string AnnualSearchMessage { get=>_annualSearchMessage; private set=>Set(ref _annualSearchMessage,value); }
     private AcademicDashboard _dashboard = new(0,0,0, Array.Empty<BranchSummary>());
     public AcademicDashboard Dashboard { get => _dashboard; private set => Set(ref _dashboard, value); }
     private Guid? _selectedBranchId, _selectedDepartmentId;
@@ -222,6 +226,30 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         });
     }
 
+    public async Task SearchAnnualStudentsAsync()
+    {
+        if(!IsSignedIn||_sessionAddress is null||_token is null||IsBusy)return;
+        var query=AnnualQuery.Trim();
+        AnnualSearchResults.Clear();
+        if(query.Length<2){AnnualSearchMessage="أدخل حرفين على الأقل.";return;}
+        AnnualSearchMessage="جاري البحث...";
+        await RunAsync(async()=>
+        {
+            var result=await ServerClient.SearchStudentsAsync(_sessionAddress,_token,query);
+            foreach(var row in result.Students)AnnualSearchResults.Add(row);
+            AnnualSearchMessage=result.Students.Count==0?"لا توجد نتائج مطابقة.":result.Truncated?
+                "تم عرض أول 100 نتيجة. أضف جزءاً آخر من الاسم لتضييق البحث.":$"عدد النتائج: {result.Students.Count}";
+        });
+        if(AnnualSearchMessage=="جاري البحث...")AnnualSearchMessage="تعذر البحث. أعد المحاولة.";
+    }
+    public async Task<StudentAnnualDetail?> ViewAnnualRecordsAsync(Guid studentId)
+    {
+        if(!IsSignedIn||_sessionAddress is null||_token is null||IsBusy)return null;
+        StudentAnnualDetail? detail=null;
+        await RunAsync(async()=>{detail=await ServerClient.AnnualRecordsAsync(_sessionAddress,_token,studentId);});
+        return detail;
+    }
+
     public Task SelectRosterTableAsync(string? tableId)
     {
         if(_previewPath is null||string.IsNullOrWhiteSpace(tableId))return Task.CompletedTask;
@@ -238,7 +266,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             var result = await ServerClient.PreviewAsync(_sessionAddress,_token,dept,path,tableId);
             _previewPath = path;
             Preview = result;
-            StatusMessage = result.BlockedReason ?? $"تم فحص الجدول: {result.Ready} جاهز للحفظ، {result.NeedsReview} يحتاج مراجعة.";
+            StatusMessage = result.BlockedReason ?? $"تم الفحص: {result.Ready} طالب جديد، {result.AnnualReady} سجل سنوي جاهز، {result.NeedsReview} حالة مستبعدة.";
         });
     }
 
@@ -251,7 +279,8 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             var result = await ServerClient.ImportAsync(_sessionAddress,_token,dept,_previewPath,Preview.Token,Preview.SelectedTableId);
             ClearPreview();
             await LoadAcademicCoreAsync();
-            StatusMessage = $"تم حفظ {result.Imported} طالب. لم تحفظ {result.Skipped} حالة تحتاج مراجعة.";
+            AnnualSearchResults.Clear(); AnnualSearchMessage="أعد البحث لعرض أحدث السجلات.";
+            StatusMessage = $"تم حفظ {result.Imported} طالب جديد و{result.AnnualSaved} سجل سنوي. الحالات المستبعدة: {result.Skipped}.";
         });
     }
 
@@ -297,6 +326,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         _token = null;
         _profile = null;
         Users.Clear(); Branches.Clear(); Departments.Clear(); Students.Clear();
+        AnnualSearchResults.Clear(); AnnualQuery=""; AnnualSearchMessage="أدخل اسم الطالب أو رقمه الجامعي.";
         SelectedBranchId = null; SelectedDepartmentId = null; Dashboard = new(0,0,0,Array.Empty<BranchSummary>()); ClearPreview();
         NotifySession();
     }

@@ -118,8 +118,71 @@ public class AuthApiTests
             Assert.True(correct.CanImport);Assert.Equal(1,correct.Ready);
             using var forgedChoice=await client.PostAsync($"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&tableId=s2&previewToken={correct.Token}",new ByteArrayContent(multi));
             Assert.Equal(HttpStatusCode.Conflict,forgedChoice.StatusCode);
+            // A previously imported name-only workbook can be enriched, without replacing identities or periods.
+            var annual=SyntheticWorkbook.Annual();
+            await using(var seedScope=factory.Services.CreateAsyncScope())
+            {
+                var db=seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.RosterImports.Add(new RosterImport{BranchId=branch.Id,DepartmentId=dept.Id,
+                    FileHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(annual)),ActorId="synthetic-legacy",Count=2,OccurredUtc=DateTimeOffset.UtcNow});
+                await db.SaveChangesAsync();
+            }
+            using var annualPreviewResponse=await client.PostAsync(previewRoute,new ByteArrayContent(annual));
+            Assert.Equal(HttpStatusCode.OK,annualPreviewResponse.StatusCode);
+            var annualPreview=(await annualPreviewResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.Equal(0,annualPreview.Ready);Assert.Equal(2,annualPreview.AnnualReady);Assert.True(annualPreview.CanImport);
+            Assert.True(annualPreview.PreviouslyImported);
+            var query="/api/academic/students/search?q="+Uri.EscapeDataString("طالب تجريبي");
+            var search=(await client.GetFromJsonAsync<StudentSearchResult>(query))!;
+            Assert.Equal(2,search.Students.Count);
+            var coded=Assert.Single(search.Students,x=>x.StudentCode=="T-1");
+            string annualRoute=$"/api/academic/students/{coded.Id}/annual-records";
+            Assert.Empty((await client.GetFromJsonAsync<StudentAnnualDetail>(annualRoute))!.Records);
+            var saveAnnual=$"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&previewToken={annualPreview.Token}";
+            using var annualImport=await client.PostAsync(saveAnnual,new ByteArrayContent(annual));
+            Assert.Equal(HttpStatusCode.OK,annualImport.StatusCode);
+            var saved=(await annualImport.Content.ReadFromJsonAsync<RosterImportResult>())!;
+            Assert.Equal(0,saved.Imported);Assert.Equal(2,saved.AnnualSaved);
+            var details=(await client.GetFromJsonAsync<StudentAnnualDetail>(annualRoute))!;
+            var period=Assert.Single(details.Records);
+            Assert.Equal("2025-2026",period.AcademicYear);
+            Assert.Equal("0",period.Grades[0].AnnualEffort);
+            Assert.Equal("55",period.Grades[2].FinalGrade);
+            Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsync(saveAnnual,new ByteArrayContent(annual))).StatusCode);
+            var codeResults=(await client.GetFromJsonAsync<StudentSearchResult>("/api/academic/students/search?q=T-1"))!;
+            Assert.Equal(coded.Id,Assert.Single(codeResults.Students).Id);
+            var replacement=SyntheticWorkbook.Annual(firstFinal:"99");
+            var replacementPreview=(await (await client.PostAsync(previewRoute,new ByteArrayContent(replacement))).Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.False(replacementPreview.CanImport);
+            var newYear=SyntheticWorkbook.Annual("2026-2027");
+            var nextPreview=(await (await client.PostAsync(previewRoute,new ByteArrayContent(newYear))).Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.Equal(2,nextPreview.AnnualReady);
+            using var nextImport=await client.PostAsync($"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&previewToken={nextPreview.Token}",new ByteArrayContent(newYear));
+            Assert.Equal(HttpStatusCode.OK,nextImport.StatusCode);
+            Assert.Equal(2,(await client.GetFromJsonAsync<StudentAnnualDetail>(annualRoute))!.Records.Count);
+            // A student belonging to another branch is deliberately seeded to verify direct-ID isolation.
+            var foreignStudent=new AcademicStudent{BranchId=other.Id,DepartmentId=otherDept.Id,FullName="طالب تجريبي خارجي",
+                NormalizedName="طالب تجريبي خارجي",IdentityKey="N:طالب تجريبي خارجي"};
+            await using(var seedScope=factory.Services.CreateAsyncScope())
+            {
+                var db=seedScope.ServiceProvider.GetRequiredService<AppDbContext>();db.Students.Add(foreignStudent);await db.SaveChangesAsync();
+            }
+            Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync($"/api/academic/students/{foreignStudent.Id}/annual-records")).StatusCode);
+            Assert.Equal(2,(await client.GetFromJsonAsync<StudentSearchResult>(query))!.Students.Count);
+            var freshAnnual=SyntheticWorkbook.CreateSheets(new SyntheticWorkbook.Sheet("سجل درجات",[
+                ["سجل الدرجات للعام الدراسي 2025-2026"],
+                ["اسم الطالب","الرقم الجامعي","عدد الساعات","3"],[null,null,"المواضيع","مادة جديدة"],
+                [null,null,"المحاولة","السعي","الامتحان","الدرجة النهائية"],
+                ["طالب جديد مستقل","NEW-1","د1","30","50","80"],[null,null,"د2"],[null,null,"ق"]
+            ]));
+            var freshPreview=(await (await client.PostAsync(previewRoute,new ByteArrayContent(freshAnnual))).Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.Equal(1,freshPreview.Ready);Assert.Equal(1,freshPreview.AnnualReady);
+            using var freshImport=await client.PostAsync($"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&previewToken={freshPreview.Token}",new ByteArrayContent(freshAnnual));
+            Assert.Equal(HttpStatusCode.OK,freshImport.StatusCode);
+            var freshStudent=Assert.Single((await client.GetFromJsonAsync<StudentSearchResult>("/api/academic/students/search?q=NEW-1"))!.Students);
+            Assert.Single((await client.GetFromJsonAsync<StudentAnnualDetail>($"/api/academic/students/{freshStudent.Id}/annual-records"))!.Records);
             var scoped = (await client.GetFromJsonAsync<AcademicDashboard>("/api/academic/dashboard"))!;
-            Assert.Equal(1,scoped.BranchCount); Assert.Equal(1,scoped.DepartmentCount); Assert.Equal(2,scoped.StudentCount);
+            Assert.Equal(1,scoped.BranchCount); Assert.Equal(1,scoped.DepartmentCount); Assert.Equal(3,scoped.StudentCount);
             Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/academic/branches/{other.Id}/departments")).StatusCode);
             client.DefaultRequestHeaders.Authorization = null;
             var viewerToken = await LoginAsync(client, request.UserName, testPassword);
@@ -130,13 +193,16 @@ public class AuthApiTests
                 request with { UserName = "test-other" })).StatusCode);
 
             Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsync(previewRoute,new ByteArrayContent(roster))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK,(await client.GetAsync(annualRoute)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync($"/api/academic/students/{foreignStudent.Id}/annual-records")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",adminToken);
             var total = (await client.GetFromJsonAsync<AcademicDashboard>("/api/academic/dashboard"))!;
-            Assert.Equal(2,total.BranchCount); Assert.Equal(2,total.DepartmentCount); Assert.Equal(2,total.StudentCount);
+            Assert.Equal(2,total.BranchCount); Assert.Equal(2,total.DepartmentCount); Assert.Equal(4,total.StudentCount);
             await using var auditScope = factory.Services.CreateAsyncScope();
             var auditDb = auditScope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Equal(2, await auditDb.AuditEvents.CountAsync(x => x.Action == "CreateUser"));
-            Assert.Equal(2, await auditDb.Students.CountAsync());
+            Assert.Equal(4, await auditDb.Students.CountAsync());
+            Assert.Equal(5,await auditDb.AnnualStudentRecords.CountAsync());
         }
         finally
         {
