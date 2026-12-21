@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../UARMS.Application/UARMS.Application.csproj" />
+    <ProjectReference Include="../UARMS.Domain/UARMS.Domain.csproj" />
+  </ItemGroup>
+</Project>

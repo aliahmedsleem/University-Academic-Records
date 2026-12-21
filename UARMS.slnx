@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UARMS.Domain/UARMS.Domain.csproj" />
+    <Project Path="src/UARMS.Contracts/UARMS.Contracts.csproj" />
+    <Project Path="src/UARMS.Application/UARMS.Application.csproj" />
+    <Project Path="src/UARMS.Infrastructure/UARMS.Infrastructure.csproj" />
+    <Project Path="src/UARMS.ExcelEngine/UARMS.ExcelEngine.csproj" />
+    <Project Path="src/UARMS.Reporting/UARMS.Reporting.csproj" />
+    <Project Path="src/UARMS.Server/UARMS.Server.csproj" />
+    <Project Path="src/UARMS.Desktop/UARMS.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UARMS.Tests/UARMS.Tests.csproj" />
+  </Folder>
+</Solution>

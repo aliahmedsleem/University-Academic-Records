@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../UARMS.Contracts/UARMS.Contracts.csproj" />
+    <ProjectReference Include="../UARMS.Application/UARMS.Application.csproj" />
+    <ProjectReference Include="../UARMS.Infrastructure/UARMS.Infrastructure.csproj" />
+    <ProjectReference Include="../UARMS.ExcelEngine/UARMS.ExcelEngine.csproj" />
+    <ProjectReference Include="../UARMS.Reporting/UARMS.Reporting.csproj" />
+  </ItemGroup>
+</Project>

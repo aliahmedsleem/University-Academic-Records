@@ -1,33 +1,35 @@
-# University Academic Records Management System (UARMS)
+# University Academic Records — UARMS
 
-Arabic-first academic records system for **one college with multiple departments**.
+نظام سجلات أكاديمية جامعية كتطبيق سطح مكتب شبكي للـ Windows.
+الفرع الرئيسي يبدأ من جديد باستخدام C# و.NET 10 وWPF وASP.NET Core. النسخة السابقة (Flask/React) محفوظة في الفرع `archive/flask-react-2026-12-21`.
 
-## Scope
-- Departments, students, courses, academic years and grades
-- Auditable, review-before-commit Excel imports (.xls/.xlsx)
-- Multiple grade-sheet layouts through explicit template mappings
-- No automatic overwriting of approved grades
+## الحالة الحالية
+- هيكل مستقل للواجهة والخادم والمنطق الأكاديمي ومحرك قراءة Excel وقاعدة البيانات والتقارير والاختبارات.
+- واجهة اتصال عربية RTL تعمل مع نقطة فحص HTTPS.
+- تعريف محاولات الدور الأول والثاني والقرار وحقول درجات كل مادة، ونماذج معاينة الاستيراد.
+- لم تنفذ بعد قراءة المصنفات الكاملة أو قاعدة بيانات SQL Server أو تسجيل الدخول أو اعتماد الدرجات.
 
-## Initial implementation
-The first milestone provides a Flask API with a **read-only Excel preview** endpoint. It does not import or modify academic records.
+## تشغيل نسخة التطوير
+المتطلبات: Windows 10/11، .NET 10 SDK. Visual Studio مع مكونات تطوير سطح المكتب .NET وASP.NET اختياري.
 
-### Run locally (Python 3.11+)
-```bash
-cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-flask --app app run --debug
-```
-Test:
-```bash
-curl http://127.0.0.1:5000/api/health
-curl -F "file=@grades.xlsx" http://127.0.0.1:5000/api/excel/preview
-pytest
+من مجلد المستودع:
+
+```powershell
+dotnet --list-sdks
+dotnet restore UARMS.slnx
+dotnet build UARMS.slnx
+dotnet test tests/UARMS.Tests/UARMS.Tests.csproj
+dotnet dev-certs https --trust
+dotnet run --project src/UARMS.Server --launch-profile https
 ```
 
-## Security notes
-Never upload real student information to public issues, commits or sample fixtures. Restrict access to academic records; encryption, authentication, role-based access and audit trails are required before production use. Treat preview results as **unverified**. Formula cached results can be missing or stale.
+اترك نافذة الخادم مفتوحة، وفي نافذة PowerShell ثانية من مجلد المستودع:
 
-See [architecture](docs/architecture/README.md) and [Excel import specification](docs/excel-import/README.md).
+```powershell
+dotnet run --project src/UARMS.Desktop
+```
+
+في التطبيق اضغط **فحص الاتصال** مع العنوان `https://localhost:7243`.
+
+## الهيكل
+راجع [المعمارية](docs/architecture.md). جميع ملفات الطلاب والدرجات الحقيقية وقواعد البيانات والمفاتيح تبقى خارج GitHub. النسخة التأسيسية محلية فقط وليست جاهزة للنشر الشبكي الفعلي أو استيراد بيانات رسمية.
