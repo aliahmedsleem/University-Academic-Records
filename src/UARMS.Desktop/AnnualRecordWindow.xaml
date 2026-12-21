@@ -31,7 +31,7 @@
         <Border x:Name="RecordsCard" Style="{StaticResource Card}">
           <StackPanel>
             <TextBlock Text="السنة والمرحلة" Style="{StaticResource LabelStyle}"/>
-            <ComboBox x:Name="RecordPicker" ItemsSource="{Binding Records}" DisplayMemberPath="DisplayLabel" SelectedIndex="0" AutomationProperties.Name="اختيار السجل السنوي"/>
+            <ComboBox x:Name="RecordPicker" DisplayMemberPath="DisplayLabel" AutomationProperties.Name="اختيار السجل السنوي"/>
             <StackPanel DataContext="{Binding SelectedItem,ElementName=RecordPicker}" Margin="0,14,0,0">
               <WrapPanel>
                 <TextBlock Text="{Binding Cohort,StringFormat='الدفعة: {0}',TargetNullValue='الدفعة: غير مذكورة'}" Style="{StaticResource HintText}" Margin="0,0,20,6"/>
