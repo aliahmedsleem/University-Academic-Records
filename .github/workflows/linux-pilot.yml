@@ -1,0 +1,74 @@
+name: Linux restricted pilot package
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/linux-pilot.yml'
+      - 'packaging/linux/**'
+      - 'docs/linux-pilot.md'
+      - 'src/UARMS.Server/**'
+      - 'src/UARMS.Domain/**'
+      - 'src/UARMS.Application/**'
+      - 'src/UARMS.Contracts/**'
+      - 'src/UARMS.Infrastructure/**'
+      - 'src/UARMS.ExcelEngine/**'
+      - 'tests/UARMS.Tests/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test tests/UARMS.Tests/UARMS.Tests.csproj --configuration Release
+      - name: Build Linux x64 self-contained archive
+        run: |
+          set -euo pipefail
+          mkdir -p linux-pilot/app dist
+          dotnet publish src/UARMS.Server/UARMS.Server.csproj -c Release -r linux-x64 --self-contained true -p:PublishTrimmed=false -p:PublishSingleFile=false -p:Version=0.3.0 -o linux-pilot/app
+          test -x linux-pilot/app/UARMS.Server
+          test -f linux-pilot/app/libcoreclr.so
+          cp packaging/linux/{install-pilot.sh,bootstrap-admin.sh,uarms.service,uarms.env,nginx-acme.conf,nginx-https-lan.conf} linux-pilot/
+          cp docs/linux-pilot.md linux-pilot/README.md
+          tar -czf dist/UARMS-Server-0.3.0-linux-x64-pilot.tar.gz -C linux-pilot .
+          (cd dist && sha256sum UARMS-Server-0.3.0-linux-x64-pilot.tar.gz > SHA256SUMS-linux.txt)
+      - name: Test Linux reverse proxy and authentication
+        run: |
+          set -euo pipefail
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y nginx-light
+          fi
+          bash packaging/linux/smoke-pilot.sh linux-pilot/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UARMS-Linux-pilot-x64
+          path: dist/*
+          if-no-files-found: error
+  release-linux:
+    needs: build-linux
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: UARMS-Linux-pilot-x64
+          path: release
+      - name: Publish restricted Linux pilot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.3.0-linux-pilot.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; packages available as workflow artifact."
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "UARMS 0.3.0 Linux restricted pilot" --notes "Self-contained Ubuntu 24.04 x64 NET 10 server, isolated service and private LAN HTTPS proxy templates. No SDK or SQL Server required. Do not expose unrestricted Internet access or official data." release/*
+          fi
