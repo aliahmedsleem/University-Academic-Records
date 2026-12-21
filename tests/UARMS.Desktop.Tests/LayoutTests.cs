@@ -27,6 +27,8 @@ public sealed class LayoutTests
 
                 foreach (var (width, height) in new[] { (640d, 520d), (1280d, 800d), (1920d, 1080d) })
                 {
+                    window.Width = width;
+                    window.Height = height;
                     window.DataContext = new PreviewModel(false);
                     Layout(root, width, height);
                     AssertBelow(window, root, "LoginButton", "LoginFeedback");
@@ -111,7 +113,7 @@ public sealed class LayoutTests
         public string UserName => "synthetic-admin";
         public string DisplayName => "مستخدم تجريبي لاختبار ترتيب الواجهة";
         public string RoleLabel => "مدير النظام";
-        public string ServerAddress => "https://localhost:7243";
+        public string ServerAddress { get; set; } = "https://localhost:7243";
         public IReadOnlyList<RoleOption> Roles { get; } =
             RoleNames.All.Select(x => new RoleOption(x, x)).ToArray();
         public ObservableCollection<UserRow> Users { get; } =
