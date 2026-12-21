@@ -1,4 +1,4 @@
 # Infrastructure
-Reserved for EF Core and SQL Server, ASP.NET Core Identity persistence, migrations and transactional repositories.
-Only the central server will access SQL Server. No database credentials or student data belong in desktop configuration.
-No database is configured in the foundation commit.
+Defines EF Core persistence for ASP.NET Core Identity and user administration audit events.
+Supported development providers: SQLite (default, server-local only) and SQL Server (explicit connection).
+The desktop never accesses either provider directly. The schema is created with EnsureCreated only in Development/Testing. Production migrations, backup/recovery and DB security configuration will be implemented before accepting real academic records.

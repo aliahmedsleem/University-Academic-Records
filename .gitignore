@@ -31,3 +31,10 @@ appsettings.Production.json
 **/imports/
 **/exports/
 **/logs/
+
+# Runtime state and sidecar DB files
+**/App_Data/
+*.db-shm
+*.db-wal
+*.sqlite-shm
+*.sqlite-wal

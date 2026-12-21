@@ -1,43 +1,162 @@
 <Window x:Class="UARMS.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="نظام السجلات الأكاديمية الجامعية" Height="580" Width="850"
-        MinHeight="510" MinWidth="580" WindowStartupLocation="CenterScreen"
+        Title="نظام السجلات الأكاديمية الجامعية" Width="1200" Height="780"
+        WindowState="Maximized" MinWidth="640" MinHeight="520" WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft" xml:lang="ar-IQ" Background="#F1F5F8"
-        FontFamily="Segoe UI" FontSize="15">
+        FontFamily="Segoe UI, Tahoma" FontSize="15" UseLayoutRounding="True">
   <Grid>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <Border Background="#142C45" Padding="32,24">
-      <StackPanel>
-        <TextBlock Text="السجلات الأكاديمية الجامعية" Foreground="White" FontSize="25" FontWeight="SemiBold"/>
-        <TextBlock Text="University Academic Records" Foreground="#B8D9E3" FontSize="13" Margin="0,5,0,0"/>
-      </StackPanel>
-    </Border>
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-      <Border Background="White" CornerRadius="14" BorderBrush="#DEE7ED"
-              BorderThickness="1" Padding="28" Margin="28" MaxWidth="660" VerticalAlignment="Center">
+    <!-- Sign in: centered flexible card, collapsible server settings, scrolls on smaller screens. -->
+    <Grid Visibility="{Binding IsSignedOut, Converter={StaticResource BoolVisibility}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Background="#142C45" Padding="30,20">
         <StackPanel>
-          <TextBlock Text="الاتصال بالخادم" FontSize="23" FontWeight="SemiBold"/>
-          <TextBlock Text="أدخل عنوان الخادم لاختبار الاتصال قبل إعداد حسابات المستخدمين."
-                     TextWrapping="Wrap" Foreground="#53677A" Margin="0,8,0,24"/>
-          <TextBlock Text="عنوان الخادم (HTTPS)" FontWeight="SemiBold" Margin="0,0,0,7"/>
-          <TextBox Text="{Binding ServerAddress, UpdateSourceTrigger=PropertyChanged}"
-                   FlowDirection="LeftToRight" AutomationProperties.Name="عنوان الخادم"/>
-          <Button Command="{Binding CheckConnectionCommand}" Content="فحص الاتصال" Margin="0,16,0,20"/>
-          <Border Background="#EAF2F5" Padding="16" CornerRadius="8">
-            <StackPanel>
-              <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-              <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Foreground="#53677A" Margin="0,5,0,0"/>
-            </StackPanel>
-          </Border>
+          <TextBlock Text="السجلات الأكاديمية الجامعية" FontSize="23" Foreground="White" FontWeight="SemiBold"/>
+          <TextBlock Text="University Academic Records" Foreground="#B8D9E3" FontSize="13" Margin="0,5,0,0"/>
         </StackPanel>
       </Border>
-    </ScrollViewer>
-    <TextBlock Grid.Row="2" Text="نسخة تأسيسية — لا تحفظ درجات أو سجلات طلاب"
-               Foreground="#53677A" HorizontalAlignment="Center" Margin="16,0,16,18"/>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Border Background="White" CornerRadius="18" BorderBrush="#DEE7ED" BorderThickness="1"
+                Padding="32" Margin="24" MaxWidth="480" VerticalAlignment="Center" HorizontalAlignment="Stretch">
+          <StackPanel IsEnabled="{Binding IsIdle}">
+            <TextBlock Text="تسجيل الدخول" FontSize="26" FontWeight="SemiBold"/>
+            <TextBlock Text="ادخل بيانات حسابك للوصول إلى النظام." Foreground="{StaticResource Muted}" Margin="0,8,0,24"/>
+            <TextBlock Text="اسم المستخدم" Style="{StaticResource LabelStyle}"/>
+            <TextBox x:Name="LoginName" Text="admin" MaxLength="64" FlowDirection="LeftToRight"
+                     AutomationProperties.Name="اسم المستخدم" Margin="0,0,0,16"/>
+            <TextBlock Text="كلمة المرور" Style="{StaticResource LabelStyle}"/>
+            <PasswordBox x:Name="LoginPassword" MaxLength="128" FlowDirection="LeftToRight"
+                         AutomationProperties.Name="كلمة المرور"/>
+            <Button Content="دخول" IsDefault="True" Click="LoginClick" Margin="0,20,0,12"/>
+            <ProgressBar Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,5"/>
+            <TextBlock Text="{Binding StatusMessage}" Foreground="#24605D" Margin="0,4,0,12" AutomationProperties.LiveSetting="Polite"/>
+            <Expander Header="إعدادات الاتصال بالخادم">
+              <StackPanel Margin="0,12,0,0">
+                <TextBlock Text="عنوان الخادم" Style="{StaticResource LabelStyle}"/>
+                <TextBox Text="{Binding ServerAddress, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight" AutomationProperties.Name="عنوان الخادم"/>
+                <Button Content="فحص الاتصال" Style="{StaticResource SecondaryButton}"
+                        Click="CheckClick" Margin="0,10,0,0"/>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Workspace: native WPF layout scales instead of forcing a fixed canvas. -->
+    <Grid Visibility="{Binding IsSignedIn, Converter={StaticResource BoolVisibility}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Background="#142C45" Padding="24,16">
+        <DockPanel LastChildFill="True">
+          <Button DockPanel.Dock="Left" Click="LogoutClick" Content="تسجيل الخروج"
+                  Style="{StaticResource SecondaryButton}" IsEnabled="{Binding IsIdle}" Margin="14,0,0,0"/>
+          <StackPanel>
+            <TextBlock Text="السجلات الأكاديمية الجامعية" Foreground="White" FontSize="21" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding RoleLabel}" Foreground="#B8D9E3" FontSize="13" Margin="0,4,0,0"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Row="1" Margin="20">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border CornerRadius="12" Background="White" Padding="16,10" Margin="0,0,0,14">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="17" Margin="0,0,15,0"/>
+            <TextBlock Text="{Binding StatusMessage}" Foreground="#24605D" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
+        </Border>
+        <TabControl x:Name="WorkspaceTabs" Grid.Row="1" Background="White" BorderBrush="#DEE7ED">
+          <TabItem Header="الرئيسية">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="24" MaxWidth="940" HorizontalAlignment="Stretch">
+                <TextBlock Text="الرئيسية" FontSize="25" FontWeight="SemiBold"/>
+                <TextBlock Text="معلومات الحساب" Foreground="{StaticResource Muted}" Margin="0,6,0,20"/>
+                <Border BorderBrush="#DEE7ED" BorderThickness="1" CornerRadius="12" Padding="20">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,14,0">
+                      <TextBlock Text="اسم المستخدم" Foreground="{StaticResource Muted}"/>
+                      <TextBlock Text="{Binding UserName}" FontSize="19" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="الصلاحية" Foreground="{StaticResource Muted}"/>
+                      <TextBlock Text="{Binding RoleLabel}" FontSize="19" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Background="#E8F1F2" CornerRadius="12" Padding="20" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="الاتصال بالخادم" FontWeight="SemiBold" Foreground="#185B59"/>
+                    <TextBlock Text="{Binding ServerAddress}" FlowDirection="LeftToRight" HorizontalAlignment="Right" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="إدارة المستخدمين" Visibility="{Binding IsAdmin, Converter={StaticResource BoolVisibility}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="22" IsEnabled="{Binding IsIdle}">
+                <DockPanel LastChildFill="True" Margin="0,0,0,16">
+                  <Button DockPanel.Dock="Left" Content="تحديث" Click="RefreshUsersClick"
+                          Style="{StaticResource SecondaryButton}" Margin="12,0,0,0"/>
+                  <StackPanel>
+                    <TextBlock Text="إدارة المستخدمين" FontSize="23" FontWeight="SemiBold"/>
+                    <TextBlock Text="عرض أول 200 حساب" Foreground="{StaticResource Muted}" Margin="0,3,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Expander Header="إضافة مستخدم" Margin="0,0,0,16" Padding="8">
+                  <Border Background="#F6F9FB" CornerRadius="9" Padding="16" Margin="0,10,0,0">
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,10,0">
+                          <TextBlock Text="الاسم الكامل" Style="{StaticResource LabelStyle}"/>
+                          <TextBox x:Name="NewDisplayName" MaxLength="120" AutomationProperties.Name="الاسم الكامل"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                          <TextBlock Text="اسم المستخدم" Style="{StaticResource LabelStyle}"/>
+                          <TextBox x:Name="NewUserName" MaxLength="64" FlowDirection="LeftToRight" AutomationProperties.Name="اسم المستخدم الجديد"/>
+                        </StackPanel>
+                      </Grid>
+                      <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,10,0">
+                          <TextBlock Text="كلمة المرور" Style="{StaticResource LabelStyle}"/>
+                          <PasswordBox x:Name="NewPassword" MaxLength="128" FlowDirection="LeftToRight" AutomationProperties.Name="كلمة مرور المستخدم الجديد"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                          <TextBlock Text="الصلاحية" Style="{StaticResource LabelStyle}"/>
+                          <ComboBox x:Name="NewRole" ItemsSource="{Binding Roles}" DisplayMemberPath="Label"
+                                    SelectedValuePath="Value" SelectedIndex="3" AutomationProperties.Name="صلاحية المستخدم"/>
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Text="كلمة المرور: 12 حرفاً على الأقل، تشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً."
+                                 Foreground="{StaticResource Muted}" FontSize="13" Margin="0,10,0,0"/>
+                      <Button Content="إنشاء الحساب" Click="CreateUserClick" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+                    </StackPanel>
+                  </Border>
+                </Expander>
+                <DataGrid ItemsSource="{Binding Users}" MinHeight="180" MaxHeight="480" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding DisplayName}" Width="2*"/>
+                    <DataGridTextColumn Header="اسم المستخدم" Binding="{Binding UserName}" Width="*"/>
+                    <DataGridTextColumn Header="الصلاحية" Binding="{Binding RoleLabel}" Width="*"/>
+                  </DataGrid.Columns>
+                </DataGrid>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Grid>
   </Grid>
 </Window>
