@@ -55,11 +55,43 @@ public class AuthApiTests
             Assert.NotNull(me);
             Assert.Contains(RoleNames.Administrator, me!.Roles);
 
-            var request = new CreateUserRequest("test-viewer", "Test viewer", testPassword, RoleNames.Viewer);
+            using var branchResponse = await client.PostAsJsonAsync("/api/academic/branches",new CreateBranchRequest("فرع تجريبي"));
+            Assert.Equal(HttpStatusCode.Created, branchResponse.StatusCode);
+            var branch = (await branchResponse.Content.ReadFromJsonAsync<BranchSummary>())!;
+            using var otherResponse = await client.PostAsJsonAsync("/api/academic/branches",new CreateBranchRequest("فرع آخر"));
+            var other = (await otherResponse.Content.ReadFromJsonAsync<BranchSummary>())!;
+            var request = new CreateUserRequest("test-viewer", "Test viewer", testPassword, RoleNames.Viewer, branch.Id);
             using var created = await client.PostAsJsonAsync("/api/admin/users", request);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/admin/users", request)).StatusCode);
 
+            using var registrarResponse = await client.PostAsJsonAsync("/api/admin/users",
+                new CreateUserRequest("test-registrar","Test registrar",testPassword,RoleNames.Registrar,branch.Id));
+            Assert.Equal(HttpStatusCode.Created, registrarResponse.StatusCode);
+            client.DefaultRequestHeaders.Authorization = null;
+            var registrarToken = await LoginAsync(client,"test-registrar",testPassword);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",registrarToken);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync("/api/academic/branches",new CreateBranchRequest("فرع غير مسموح"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync($"/api/academic/branches/{other.Id}/departments",new CreateDepartmentRequest("قسم غير مسموح"))).StatusCode);
+            using var deptResponse = await client.PostAsJsonAsync($"/api/academic/branches/{branch.Id}/departments",new CreateDepartmentRequest("علوم الحاسوب"));
+            Assert.Equal(HttpStatusCode.Created,deptResponse.StatusCode);
+            var dept = (await deptResponse.Content.ReadFromJsonAsync<DepartmentSummary>())!;
+            Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync($"/api/academic/branches/{branch.Id}/departments",new CreateDepartmentRequest("علوم الحاسوب"))).StatusCode);
+            var roster = SyntheticWorkbook.Create(("اسم الطالب","الرقم الجامعي"),("طالب تجريبي أول","T-1"),("طالب تجريبي ثان",""));
+            string previewRoute = $"/api/academic/departments/{dept.Id}/students/preview?fileName=synthetic.xlsx";
+            using var previewResponse = await client.PostAsync(previewRoute,new ByteArrayContent(roster));
+            Assert.Equal(HttpStatusCode.OK,previewResponse.StatusCode);
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<RosterPreview>())!;
+            Assert.Equal(2,preview.Ready);
+            Assert.Equal(0,(await client.GetFromJsonAsync<StudentSummary[]>($"/api/academic/departments/{dept.Id}/students"))!.Length);
+            string importRoute = $"/api/academic/departments/{dept.Id}/students/import?fileName=synthetic.xlsx&previewToken={preview.Token}";
+            using var importResponse = await client.PostAsync(importRoute,new ByteArrayContent(roster));
+            Assert.Equal(HttpStatusCode.OK,importResponse.StatusCode);
+            Assert.Equal(2,(await importResponse.Content.ReadFromJsonAsync<RosterImportResult>())!.Imported);
+            Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsync(importRoute,new ByteArrayContent(roster))).StatusCode);
+            var scoped = (await client.GetFromJsonAsync<AcademicDashboard>("/api/academic/dashboard"))!;
+            Assert.Equal(1,scoped.BranchCount); Assert.Equal(1,scoped.DepartmentCount); Assert.Equal(2,scoped.StudentCount);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/academic/branches/{other.Id}/departments")).StatusCode);
             client.DefaultRequestHeaders.Authorization = null;
             var viewerToken = await LoginAsync(client, request.UserName, testPassword);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", viewerToken);
@@ -68,9 +100,14 @@ public class AuthApiTests
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/admin/users",
                 request with { UserName = "test-other" })).StatusCode);
 
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsync(previewRoute,new ByteArrayContent(roster))).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",adminToken);
+            var total = (await client.GetFromJsonAsync<AcademicDashboard>("/api/academic/dashboard"))!;
+            Assert.Equal(2,total.BranchCount); Assert.Equal(1,total.DepartmentCount); Assert.Equal(2,total.StudentCount);
             await using var auditScope = factory.Services.CreateAsyncScope();
             var auditDb = auditScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.Equal(1, await auditDb.AuditEvents.CountAsync(x => x.Action == "CreateUser"));
+            Assert.Equal(2, await auditDb.AuditEvents.CountAsync(x => x.Action == "CreateUser"));
+            Assert.Equal(2, await auditDb.Students.CountAsync());
         }
         finally
         {

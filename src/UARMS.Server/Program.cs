@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using UARMS.Contracts;
 using UARMS.Infrastructure.Persistence;
 using UARMS.Server.Security;
+using UARMS.Server.Academics;
 
 var initializeAdmin = args.Contains("--initialize-admin", StringComparer.Ordinal);
 var builder = WebApplication.CreateBuilder(args.Where(x => x != "--initialize-admin").ToArray());
@@ -112,6 +113,7 @@ app.MapGet("/api/health", () => Results.Ok(new HealthResponse(
     "ok", "UARMS", typeof(HealthResponse).Assembly.GetName().Version?.ToString() ?? "0.2",
     DateTimeOffset.UtcNow)));
 app.MapAuthEndpoints();
+app.MapAcademicEndpoints();
 app.Run();
 
 public partial class Program { }

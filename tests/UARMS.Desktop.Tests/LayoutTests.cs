@@ -40,7 +40,7 @@ public sealed class LayoutTests
                     AssertBelow(window, root, "NavigationBar", "WorkspaceContent");
                     AssertBelow(window, root, "WorkspaceContent", "WorkspaceFeedback");
                     AssertDisjoint(window, root, "HeaderTitle", "LogoutButton");
-                    Assert.Equal(width < 800 ? 1 : 2, Element<UniformGrid>(window, "AccountCards").Columns);
+                    Assert.Equal(width < 800 ? 1 : 3, Element<UniformGrid>(window, "AccountCards").Columns);
 
                     Element<RadioButton>(window, "AdminNav").IsChecked = true;
                     Element<ToggleButton>(window, "UserFormToggle").IsChecked = true;
@@ -107,6 +107,16 @@ public sealed class LayoutTests
         public bool IsSignedIn => signedIn;
         public bool IsSignedOut => !signedIn;
         public bool IsAdmin => signedIn;
+        public bool CanWriteAcademics => signedIn;
+        public bool HasPreview => false;
+        public bool CanCommit => false;
+        public RosterPreview? Preview => null;
+        public AcademicDashboard Dashboard => new(1,1,1,Branches);
+        public ObservableCollection<BranchSummary> Branches { get; } = new() { new BranchSummary(Guid.NewGuid(),"فرع تجريبي",1,1) };
+        public ObservableCollection<DepartmentSummary> Departments { get; } = new();
+        public ObservableCollection<StudentSummary> Students { get; } = new();
+        public Guid? SelectedBranchId { get; set; }
+        public Guid? SelectedDepartmentId { get; set; }
         public bool IsIdle => true;
         public bool IsBusy => false;
         public string StatusMessage => "تم تنفيذ العملية بنجاح، ويمكن الآن مراجعة إعدادات الحساب والاتصال بالخادم.";

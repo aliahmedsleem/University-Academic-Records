@@ -13,6 +13,6 @@ public static class RoleNames
 
 public sealed record LoginRequest(string UserName, string Password);
 public sealed record AccessTokenPayload(string AccessToken, long ExpiresIn, string TokenType);
-public sealed record UserProfile(string Id, string UserName, string DisplayName, IReadOnlyList<string> Roles);
-public sealed record CreateUserRequest(string UserName, string DisplayName, string Password, string Role);
+public sealed record UserProfile(string Id, string UserName, string DisplayName, IReadOnlyList<string> Roles, Guid? BranchId = null, string? BranchName = null);
+public sealed record CreateUserRequest(string UserName, string DisplayName, string Password, string Role, Guid? BranchId = null);
 public sealed record ApiError(string Message);

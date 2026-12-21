@@ -1,0 +1,9 @@
+# Academic organization and roster workflow
+
+Administrator: create branch; assign each non-admin account to one branch. Existing non-admin users without an assignment see no academic records until assigned. An administrator sees global counts and per-branch counts. Registrar can create departments and import rosters only for their assigned branch; viewer and exam committee can read their assigned branch only in this milestone. Authorization is enforced server-side, not solely by the desktop UI.
+
+A department name is unique within its branch. Students are connected by a composite foreign key to that branch and department; a normalized official student code is unique within the branch. For files without codes, exact normalized name collisions are marked for review rather than automatically merged. A duplicate file in the same branch is rejected. The file is parsed in memory, never committed or stored in Git. Preview lists recognized students, candidate source row/sheet, and status. Confirmation reparses the file and recomputes preview fingerprint in a transaction. Only ready rows are saved. Excluded rows remain unimported and must be reviewed separately.
+
+The initial reader accepts XLS/XLSX/XLSM with common student-name and ID headers or a first-round annual-register marker adjacent to a name. A selected branch and department apply to the entire confirmed file. Mixed-department files must be split before approval. Automatic full academic metadata/grade extraction, identity reconciliation, cohorts and official grades are subsequent features. No macros execute. Maximum 16 MiB original workbook, 2,000 candidates and 100,000 scanned rows.
+
+Development upgrade adds tables non-destructively to existing SQLite/SQL Server dev databases. Back up before updating. SQL Server deployment, migration history and production readiness remain unapproved; local SQLite and synthetic data used for development checks.

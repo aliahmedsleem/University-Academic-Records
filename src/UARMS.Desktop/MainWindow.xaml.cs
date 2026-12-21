@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     {
         if (sender is UniformGrid panel && e.NewSize.Width > 0)
         {
-            var columns = e.NewSize.Width >= 620 ? 2 : 1;
+            var columns = panel == AccountCards && e.NewSize.Width >= 900 ? 3 : e.NewSize.Width >= 620 ? 2 : 1;
             if (panel.Columns != columns) panel.Columns = columns;
         }
     }
@@ -58,6 +58,11 @@ public partial class MainWindow : Window
         NewRole.SelectedIndex = 3;
     }
 
+    private async void RefreshDashboardClick(object sender, RoutedEventArgs e) => await _model.RefreshDashboardAsync();
+
+    private async void AssignBranchClick(object sender, RoutedEventArgs e) =>
+        await _model.AssignUserBranchAsync(UserGrid.SelectedItem as UserRow, AssignBranchPicker.SelectedValue is Guid id ? id : null);
+
     private async void RefreshUsersClick(object sender, RoutedEventArgs e) =>
         await _model.LoadUsersAsync();
 
@@ -66,7 +71,7 @@ public partial class MainWindow : Window
         if (!_model.IsIdle) return;
         var password = NewPassword.Password;
         NewPassword.Clear();
-        if (await _model.CreateUserAsync(NewUserName.Text, NewDisplayName.Text, password, NewRole.SelectedValue as string))
+        if (await _model.CreateUserAsync(NewUserName.Text, NewDisplayName.Text, password, NewRole.SelectedValue as string, NewUserBranch.SelectedValue is Guid branch ? branch : null))
         {
             NewUserName.Clear();
             NewDisplayName.Clear();

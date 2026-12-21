@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Net;
+using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -10,7 +11,7 @@ using UARMS.Desktop.Services;
 namespace UARMS.Desktop.ViewModels;
 
 public sealed record RoleOption(string Value, string Label);
-public sealed record UserRow(string UserName, string DisplayName, string RoleLabel);
+public sealed record UserRow(string UserName, string DisplayName, string RoleLabel, string Id = "", string BranchLabel = "غير معين", bool CanAssign = true);
 
 public sealed class ConnectionViewModel : INotifyPropertyChanged
 {
@@ -23,6 +24,20 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<UserRow> Users { get; } = new();
+    public ObservableCollection<BranchSummary> Branches { get; } = new();
+    public ObservableCollection<DepartmentSummary> Departments { get; } = new();
+    public ObservableCollection<StudentSummary> Students { get; } = new();
+    private AcademicDashboard _dashboard = new(0,0,0, Array.Empty<BranchSummary>());
+    public AcademicDashboard Dashboard { get => _dashboard; private set => Set(ref _dashboard, value); }
+    private Guid? _selectedBranchId, _selectedDepartmentId;
+    private RosterPreview? _preview;
+    private string? _previewPath;
+    public Guid? SelectedBranchId { get => _selectedBranchId; set => Set(ref _selectedBranchId,value); }
+    public Guid? SelectedDepartmentId { get => _selectedDepartmentId; set => Set(ref _selectedDepartmentId,value); }
+    public RosterPreview? Preview { get => _preview; private set { if(Set(ref _preview,value)) { Notify(nameof(HasPreview)); Notify(nameof(CanCommit)); } } }
+    public bool HasPreview => Preview is not null;
+    public bool CanCommit => IsIdle && Preview is { Ready: > 0, PreviouslyImported: false } && _previewPath is not null;
+    public bool CanWriteAcademics => IsAdmin || _profile?.Roles.Contains(RoleNames.Registrar) == true;
     public IReadOnlyList<RoleOption> Roles { get; } = new[]
     {
         new RoleOption(RoleNames.Administrator, "مدير النظام"),
@@ -36,7 +51,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
     public bool IsBusy
     {
         get => _isBusy;
-        private set { if (Set(ref _isBusy, value)) Notify(nameof(IsIdle)); }
+        private set { if (Set(ref _isBusy, value)) { Notify(nameof(IsIdle)); Notify(nameof(CanCommit)); } }
     }
     public bool IsIdle => !IsBusy;
     public bool IsSignedIn => _profile is not null;
@@ -86,6 +101,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             _profile = profile;
             NotifySession();
             StatusMessage = "";
+            await LoadAcademicCoreAsync();
             if (IsAdmin) await LoadUsersCoreAsync();
         });
     }
@@ -100,7 +116,7 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
     public Task LoadUsersAsync() => IsAdmin && _token is not null
         ? RunAsync(LoadUsersCoreAsync) : Task.CompletedTask;
 
-    public async Task<bool> CreateUserAsync(string name, string displayName, string password, string? role)
+    public async Task<bool> CreateUserAsync(string name, string displayName, string password, string? role, Guid? branchId = null)
     {
         if (!IsAdmin || _token is null || _sessionAddress is null || role is null) return false;
         if (name.Trim().Length is < 3 or > 64 || displayName.Trim().Length is < 2 or > 120 ||
@@ -109,11 +125,13 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             StatusMessage = "تحقق من الاسم وكلمة المرور (12 حرفاً على الأقل).";
             return false;
         }
+        if (role != RoleNames.Administrator && branchId is null) { StatusMessage = "حدد فرع المستخدم."; return false; }
+        if (role == RoleNames.Administrator) branchId = null;
         bool created = false;
         await RunAsync(async () =>
         {
             await ServerClient.CreateUserAsync(_sessionAddress, _token,
-                new CreateUserRequest(name.Trim(), displayName.Trim(), password, role));
+                new CreateUserRequest(name.Trim(), displayName.Trim(), password, role, branchId));
             created = true;
             await LoadUsersCoreAsync();
             StatusMessage = "تم إنشاء الحساب بنجاح.";
@@ -127,7 +145,111 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         var profiles = await ServerClient.UsersAsync(_sessionAddress, _token);
         Users.Clear();
         foreach (var account in profiles)
-            Users.Add(new UserRow(account.UserName, account.DisplayName, TranslateRoles(account.Roles)));
+            Users.Add(new UserRow(account.UserName, account.DisplayName, TranslateRoles(account.Roles), account.Id, account.Roles.Contains(RoleNames.Administrator) ? "جميع الفروع" : account.BranchName ?? "غير معين", !account.Roles.Contains(RoleNames.Administrator)));
+    }
+
+    public Task RefreshDashboardAsync() => IsSignedIn ? RunAsync(LoadAcademicCoreAsync) : Task.CompletedTask;
+
+    private async Task LoadAcademicCoreAsync()
+    {
+        if (_sessionAddress is null || _token is null) return;
+        var selected = SelectedBranchId;
+        Dashboard = await ServerClient.DashboardAsync(_sessionAddress,_token);
+        Branches.Clear();
+        foreach(var branch in Dashboard.Branches) Branches.Add(branch);
+        SelectedBranchId = Branches.Any(x => x.Id == selected) ? selected : Branches.FirstOrDefault()?.Id;
+        await LoadDepartmentsCoreAsync();
+    }
+
+    private async Task LoadDepartmentsCoreAsync()
+    {
+        var selected = SelectedDepartmentId;
+        ClearPreview();
+        Departments.Clear(); Students.Clear();
+        if (_sessionAddress is null || _token is null || SelectedBranchId is not Guid branch)
+        { SelectedDepartmentId = null; return; }
+        foreach(var dept in await ServerClient.DepartmentsAsync(_sessionAddress,_token,branch)) Departments.Add(dept);
+        SelectedDepartmentId = Departments.Any(x => x.Id == selected) ? selected : Departments.FirstOrDefault()?.Id;
+        await LoadStudentsCoreAsync();
+    }
+
+    private async Task LoadStudentsCoreAsync()
+    {
+        ClearPreview();
+        Students.Clear();
+        if (_sessionAddress is null || _token is null || SelectedDepartmentId is not Guid dept) return;
+        foreach(var student in await ServerClient.StudentsAsync(_sessionAddress,_token,dept)) Students.Add(student);
+    }
+
+    public Task SelectBranchAsync(Guid? branch) =>
+        RunAsync(async () => { SelectedBranchId = branch; await LoadDepartmentsCoreAsync(); });
+    public Task SelectDepartmentAsync(Guid? dept) =>
+        RunAsync(async () => { SelectedDepartmentId = dept; await LoadStudentsCoreAsync(); });
+
+    public Task CreateBranchAsync(string name) => !IsAdmin || _sessionAddress is null || _token is null ? Task.CompletedTask :
+        RunAsync(async () =>
+        {
+            var created = await ServerClient.CreateBranchAsync(_sessionAddress,_token,name.Trim());
+            SelectedBranchId = created.Id;
+            await LoadAcademicCoreAsync();
+            StatusMessage = "تم إنشاء الفرع.";
+        });
+
+    public Task CreateDepartmentAsync(string name) => !CanWriteAcademics || _sessionAddress is null || _token is null || SelectedBranchId is not Guid branch ? Task.CompletedTask :
+        RunAsync(async () =>
+        {
+            var created = await ServerClient.CreateDepartmentAsync(_sessionAddress,_token,branch,name.Trim());
+            SelectedDepartmentId = created.Id;
+            await LoadAcademicCoreAsync();
+            StatusMessage = "تم إنشاء القسم.";
+        });
+
+    public Task AssignUserBranchAsync(UserRow? user, Guid? branch)
+    {
+        if (!IsAdmin || _sessionAddress is null || _token is null) return Task.CompletedTask;
+        if (user is null || !user.CanAssign || branch is null)
+        { StatusMessage = "اختر حساباً غير مدير وحدد فرعه."; return Task.CompletedTask; }
+        return RunAsync(async () =>
+        {
+            await ServerClient.AssignBranchAsync(_sessionAddress,_token,user.Id,branch.Value);
+            await LoadUsersCoreAsync();
+            StatusMessage = "تم تعيين فرع المستخدم.";
+        });
+    }
+
+    public Task PreviewRosterAsync(string path)
+    {
+        if (!CanWriteAcademics || _sessionAddress is null || _token is null || SelectedDepartmentId is not Guid dept)
+        { StatusMessage = "حدد القسم قبل رفع الملف."; return Task.CompletedTask; }
+        return RunAsync(async () =>
+        {
+            ClearPreview();
+            var result = await ServerClient.PreviewAsync(_sessionAddress,_token,dept,path);
+            _previewPath = path;
+            Preview = result;
+            StatusMessage = result.Total == 0 ? "لم يتم العثور على أسماء طلبة في الملف." :
+                $"تمت المعاينة: {result.Ready} جاهز للحفظ، {result.NeedsReview} يحتاج مراجعة.";
+        });
+    }
+
+    public Task CommitRosterAsync()
+    {
+        if (!CanCommit || _sessionAddress is null || _token is null || SelectedDepartmentId is not Guid dept || Preview is null || _previewPath is null)
+            return Task.CompletedTask;
+        return RunAsync(async () =>
+        {
+            var result = await ServerClient.ImportAsync(_sessionAddress,_token,dept,_previewPath,Preview.Token);
+            ClearPreview();
+            await LoadAcademicCoreAsync();
+            StatusMessage = $"تم حفظ {result.Imported} طالب. لم تحفظ {result.Skipped} حالة تحتاج مراجعة.";
+        });
+    }
+
+    private void ClearPreview()
+    {
+        _previewPath = null;
+        Preview = null;
+        Notify(nameof(CanCommit));
     }
 
     private async Task RunAsync(Func<Task> action)
@@ -145,6 +267,10 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
             if (ex.StatusCode == HttpStatusCode.Unauthorized && IsSignedIn) ClearSession();
             StatusMessage = ex.Message;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "تعذر قراءة الملف المحلي أو تجاوز حجمه الحد المسموح.";
+        }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException)
         {
             StatusMessage = "تعذر الاتصال بالخادم. تحقق من عنوانه وشهادة HTTPS وأعد المحاولة.";
@@ -160,13 +286,14 @@ public sealed class ConnectionViewModel : INotifyPropertyChanged
         _sessionAddress = null;
         _token = null;
         _profile = null;
-        Users.Clear();
+        Users.Clear(); Branches.Clear(); Departments.Clear(); Students.Clear();
+        SelectedBranchId = null; SelectedDepartmentId = null; Dashboard = new(0,0,0,Array.Empty<BranchSummary>()); ClearPreview();
         NotifySession();
     }
 
     private void NotifySession()
     {
-        foreach (var name in new[] { nameof(IsSignedIn), nameof(IsSignedOut), nameof(IsAdmin),
+        foreach (var name in new[] { nameof(IsSignedIn), nameof(IsSignedOut), nameof(IsAdmin), nameof(CanWriteAcademics),
             nameof(DisplayName), nameof(UserName), nameof(RoleLabel) }) Notify(name);
     }
 

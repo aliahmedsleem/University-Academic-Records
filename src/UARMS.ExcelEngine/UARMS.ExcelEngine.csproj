@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="ExcelDataReader" Version="3.9.0" />
     <ProjectReference Include="../UARMS.Application/UARMS.Application.csproj" />
     <ProjectReference Include="../UARMS.Domain/UARMS.Domain.csproj" />
   </ItemGroup>

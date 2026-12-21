@@ -1,0 +1,85 @@
+<UserControl x:Class="UARMS.Desktop.AcademicWorkspace"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" FlowDirection="RightToLeft">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24" MaxWidth="1280" IsEnabled="{Binding IsIdle}">
+      <TextBlock Text="الفروع والأقسام والطلبة" Style="{StaticResource PageTitle}" Margin="0,0,0,18"/>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="الفرع" Style="{StaticResource LabelStyle}"/>
+          <ComboBox x:Name="BranchPicker" ItemsSource="{Binding Branches}" DisplayMemberPath="Name"
+                    SelectedValuePath="Id" SelectedValue="{Binding SelectedBranchId, Mode=TwoWay}"
+                    SelectionChanged="BranchChanged" AutomationProperties.Name="الفرع"/>
+          <StackPanel Visibility="{Binding IsAdmin, Converter={StaticResource BoolVisibility}}" Margin="0,16,0,0">
+            <TextBlock Text="إنشاء فرع جديد" Style="{StaticResource LabelStyle}"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="BranchName" MaxLength="120" AutomationProperties.Name="اسم الفرع الجديد" Margin="0,0,12,0"/>
+              <Button Grid.Column="1" Content="إنشاء الفرع" Click="CreateBranchClick"/>
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="القسم" Style="{StaticResource LabelStyle}"/>
+          <ComboBox x:Name="DepartmentPicker" ItemsSource="{Binding Departments}" DisplayMemberPath="Name"
+                    SelectedValuePath="Id" SelectedValue="{Binding SelectedDepartmentId, Mode=TwoWay}"
+                    SelectionChanged="DepartmentChanged" AutomationProperties.Name="القسم"/>
+          <StackPanel Visibility="{Binding CanWriteAcademics, Converter={StaticResource BoolVisibility}}" Margin="0,16,0,0">
+            <TextBlock Text="إنشاء قسم داخل الفرع المحدد" Style="{StaticResource LabelStyle}"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="DepartmentName" MaxLength="120" AutomationProperties.Name="اسم القسم الجديد" Margin="0,0,12,0"/>
+              <Button Grid.Column="1" Content="إنشاء القسم" Click="CreateDepartmentClick"/>
+            </Grid>
+          </StackPanel>
+          <DataGrid ItemsSource="{Binding Departments}" MaxHeight="250" MinHeight="110" Margin="0,18,0,0">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="القسم" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource TableText}"/>
+              <DataGridTextColumn Header="عدد الطلبة" Binding="{Binding Students}" Width="*" ElementStyle="{StaticResource TableText}"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding CanWriteAcademics, Converter={StaticResource BoolVisibility}}">
+        <StackPanel>
+          <TextBlock Text="رفع قائمة الطلبة" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,10"/>
+          <TextBlock Text="اختر ملف Excel للقسم المحدد. راجع الأسماء قبل اعتماد الحفظ." Style="{StaticResource HintText}" Margin="0,0,0,12"/>
+          <WrapPanel>
+            <Button Content="اختيار ملف ومعاينة" Click="PreviewClick" Margin="0,0,12,0"/>
+            <Button Content="حفظ الطلبة الجاهزين" Click="CommitClick" IsEnabled="{Binding CanCommit}" Style="{StaticResource SecondaryButton}"/>
+          </WrapPanel>
+          <StackPanel Visibility="{Binding HasPreview, Converter={StaticResource BoolVisibility}}" Margin="0,18,0,0">
+            <TextBlock Text="{Binding Preview.FileName}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Preview.BranchName, StringFormat='الفرع: {0}'}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Text="{Binding Preview.DepartmentName, StringFormat='القسم: {0}'}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Text="{Binding Preview.Ready, StringFormat='جاهز للحفظ: {0}'}" Foreground="{StaticResource Accent}" Margin="0,8,0,0"/>
+            <TextBlock Text="{Binding Preview.NeedsReview, StringFormat='لن يحفظ تلقائياً ويحتاج مراجعة: {0}'}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            <DataGrid ItemsSource="{Binding Preview.Rows}" Height="265">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="اسم الطالب" Binding="{Binding FullName}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TableText}"/>
+                <DataGridTextColumn Header="رقم الطالب" Binding="{Binding StudentCode}" Width="*" MinWidth="90" ElementStyle="{StaticResource TableText}"/>
+                <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="*" MinWidth="120" ElementStyle="{StaticResource TableText}"/>
+                <DataGridTextColumn Header="الورقة" Binding="{Binding Sheet}" Width="*" MinWidth="80" ElementStyle="{StaticResource TableText}"/>
+                <DataGridTextColumn Header="الصف" Binding="{Binding Row}" Width="70" ElementStyle="{StaticResource TableText}"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="طلبة القسم المحدد" FontSize="19" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Students.Count, StringFormat='عدد الطلبة المعروضين (حتى 2000): {0}'}" Style="{StaticResource HintText}" Margin="0,8,0,14"/>
+          <DataGrid ItemsSource="{Binding Students}" Height="300">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TableText}"/>
+              <DataGridTextColumn Header="رقم الطالب" Binding="{Binding StudentCode}" Width="*" MinWidth="100" ElementStyle="{StaticResource TableText}"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

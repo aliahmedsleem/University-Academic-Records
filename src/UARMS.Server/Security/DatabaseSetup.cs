@@ -13,6 +13,7 @@ public static class DatabaseSetup
         var db = services.GetRequiredService<AppDbContext>();
         // Only for disposable development databases. Never migrate production via EnsureCreated.
         await db.Database.EnsureCreatedAsync();
+        await AcademicSchemaUpgrade.ApplyAsync(db);
         var roles = services.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var name in RoleNames.All)
         {
