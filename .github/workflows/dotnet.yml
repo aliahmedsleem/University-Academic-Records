@@ -17,3 +17,4 @@ jobs:
       - run: dotnet restore UARMS.slnx
       - run: dotnet build UARMS.slnx --no-restore --configuration Release
       - run: dotnet test tests/UARMS.Tests/UARMS.Tests.csproj --no-build --configuration Release
+      - run: dotnet test tests/UARMS.Desktop.Tests/UARMS.Desktop.Tests.csproj --no-build --configuration Release

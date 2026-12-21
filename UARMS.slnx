@@ -11,5 +11,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UARMS.Tests/UARMS.Tests.csproj" />
+    <Project Path="tests/UARMS.Desktop.Tests/UARMS.Desktop.Tests.csproj" />
   </Folder>
 </Solution>
